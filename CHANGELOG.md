@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to ModelViewerNative are documented here.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
+
+## [1.0.0] - 2026-12-29
+
+### Added
+
+- Native WinForms + OpenGL 2 model viewer for `.qcm1` and `.md3` files (no WebView2/HTML).
+- Quake Champions third-person weapon support (106 weapons) and all 17 champions (head/upper/lower parts) with skins, vanity accessories and companions.
+- Rig/skin animation pipeline: validated palette bone mapping, TPL chain 3-weight skinning, `.nsa` clip conversion, idle/shoot/reload playback, rest pose button.
+- Champion hair: alpha-cutout, anisotropic highlight, procedural wind sway.
+- Anarki hoverboard skins and external board replacement bound to the board bone; young/old Anarki model variants.
+- Quake Live-style MD3 batch converter (folder or zip library): high/medium/low quality presets, smart atlas merge / per-texture / no merge, weapon and champion scopes, optional keep-FX.
+- Correct model assembly: LOD0-only retention, nested duplicate removal, authored per-submesh block-bound placement (including fixed `lightning_gun_02` barrel cylinders), `fileWorld` animation bind matrices, handedness-safe winding.
+- Accurate texture mapping: material `layer0.texName` priority (fixes e.g. `water_balloons_gun` normal-map-as-albedo), material UV tiling support (`water_waves_tank` 10x10), edge-padded NPOT atlas without alpha blending, tiled-UV textures kept separate.
+- Internal FX/liquid classification and FX shader (portal, energy fields, water tanks, lava, dark-matter orb fireball/hole/lightning layers); external protruding FX and procedural ambient arcs removed.
+- Correct fire origins: QL `tag_flash`/`tag_weapon` parsed from MD3, normalized QL `tag_flash` offsets for raw QCM1, per-weapon profile detection.
+- Crease-aware smooth normals (bridging UV seams, preserving hard edges), normal/specular/emissive map support, and forward/fill studio lighting.
+- Blender-like camera controls, original-scale toggle, screenshot capture (F12) with annotations, clipboard copy menus.
+- CLI audit mode with automated screenshots and integrity checks.
+- Version/about metadata, copyright and licensing files.
+
+### Fixed
+
+- Fixed animated weapon parts exploding/offset due to stale local node scale matrices.
+- Fixed misplaced `lightning_gun_02` blue barrel cylinders via per-submesh block bounds.
+- Fixed missing texture detail on `lightning_gun_05` (smooth normals/glass) and `nailgun_06` (portal texture retained instead of dropped, tiled UV safe).
+- Fixed champion eye/hair texture export and stray `unholy_paladin` eye geometry.
+- Fixed blurry/washed textures by keeping crisp sRGB lighting.
+- Fixed duplicate/material atlas UV bleeding and wrong tiling on water/liquid surfaces.
+
+## Unreleased
+
+- Planned: additional exported auxiliary maps in QL packs, optional baked vertex animation, further converter refinements.

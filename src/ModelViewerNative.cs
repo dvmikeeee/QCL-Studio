@@ -1,0 +1,4600 @@
+// ModelViewerNative - native QC/QL model viewer (no WebView2/HTML)
+using System;
+using System.IO;
+using System.Text;
+using System.Linq;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Reflection;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("ModelViewerNative")]
+[assembly: AssemblyDescription("Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets")]
+[assembly: AssemblyCompany("promi")]
+[assembly: AssemblyProduct("ModelViewerNative")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 promi. All rights reserved.")]
+[assembly: AssemblyTrademark("")]
+[assembly: AssemblyCulture("")]
+[assembly: ComVisible(false)]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
+
+class GL {
+    [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
+    [DllImport("opengl32.dll")] public static extern bool wglMakeCurrent(IntPtr hdc, IntPtr hglrc);
+    [DllImport("opengl32.dll")] public static extern bool wglDeleteContext(IntPtr hglrc);
+    [DllImport("opengl32.dll")] public static extern void glClearColor(float r,float g,float b,float a);
+    [DllImport("opengl32.dll")] public static extern void glClear(uint mask);
+    [DllImport("opengl32.dll")] public static extern void glViewport(int x,int y,int w,int h);
+    [DllImport("opengl32.dll")] public static extern void glBegin(uint mode);
+    [DllImport("opengl32.dll")] public static extern void glEnd();
+    [DllImport("opengl32.dll")] public static extern void glVertex3f(float x,float y,float z);
+    [DllImport("opengl32.dll")] public static extern void glNormal3f(float nx,float ny,float nz);
+    [DllImport("opengl32.dll")] public static extern void glColor3f(float r,float g,float b);
+    [DllImport("opengl32.dll")] public static extern void glTexCoord2f(float u,float v);
+    [DllImport("opengl32.dll")] public static extern void glRotatef(float a,float x,float y,float z);
+    [DllImport("opengl32.dll")] public static extern void glMatrixMode(uint mode);
+    [DllImport("opengl32.dll")] public static extern void glLoadIdentity();
+    [DllImport("opengl32.dll")] public static extern void glFrustum(double l,double r,double b,double t,double n,double f);
+    [DllImport("opengl32.dll")] public static extern void glTranslatef(float x,float y,float z);
+    [DllImport("opengl32.dll")] public static extern void glEnable(uint cap);
+    [DllImport("opengl32.dll")] public static extern void glDisable(uint cap);
+    [DllImport("opengl32.dll")] public static extern void glGenTextures(int n, uint[] ids);
+    [DllImport("opengl32.dll")] public static extern void glBindTexture(uint target, uint id);
+    [DllImport("opengl32.dll")] public static extern void glTexImage2D(uint target,int level,int internalFormat,int width,int height,int border,uint format,uint type, byte[] pixels);
+    [DllImport("opengl32.dll")] public static extern void glTexParameteri(uint target,uint pname,int param);
+    [DllImport("opengl32.dll")] public static extern void glPushMatrix();
+    [DllImport("opengl32.dll")] public static extern void glPopMatrix();
+    [DllImport("opengl32.dll")] public static extern void glScalef(float x,float y,float z);
+    [DllImport("opengl32.dll")] public static extern void glMultMatrixf(float[] m);
+    [DllImport("opengl32.dll")] public static extern void glReadPixels(int x,int y,int width,int height,uint format,uint type, byte[] pixels);
+    [DllImport("opengl32.dll")] public static extern void glFlush();
+    [DllImport("opengl32.dll")] public static extern void glFinish();
+    [DllImport("opengl32.dll")] public static extern void glReadBuffer(uint mode);
+    [DllImport("opengl32.dll")] public static extern void glGetDoublev(uint pname, double[] data);
+    [DllImport("gdi32.dll")] public static extern bool SwapBuffers(IntPtr hdc);
+    public const uint FRONT=0x0404, BACK=0x0405;
+    [DllImport("opengl32.dll")] public static extern void glBlendFunc(uint sfactor,uint dfactor);
+    [DllImport("opengl32.dll")] public static extern void glDepthMask(bool flag);
+    [DllImport("opengl32.dll")] public static extern void glColor4f(float r,float g,float b,float a);
+    [DllImport("opengl32.dll")] public static extern void glLineWidth(float w);
+    [DllImport("opengl32.dll")] public static extern IntPtr wglGetProcAddress(string name);
+    public const uint COLOR_BUFFER_BIT=0x00004000, DEPTH_BUFFER_BIT=0x00000100, TRIANGLES=0x0004, LINES=0x0001, PROJECTION=0x1701, MODELVIEW=0x1700, DEPTH_TEST=0x0B71, TEXTURE_2D=0x0DE1, RGBA=0x1908, UNSIGNED_BYTE=0x1401, LINEAR=0x2601, LINEAR_MIPMAP_LINEAR=0x2703, TEXTURE_MIN_FILTER=0x2801, TEXTURE_MAG_FILTER=0x2800, GENERATE_MIPMAP=0x8191, TEXTURE0=0x84C0, TEXTURE1=0x84C1, TEXTURE2=0x84C2, TEXTURE3=0x84C3, TEXTURE4=0x84C4, BLEND=0x0BE2, SRC_ALPHA=0x0302, ONE_MINUS_SRC_ALPHA=0x0303, ONE=1, QUADS=0x0007, LINE_STRIP=0x0003, LINE_LOOP=0x0002, POINTS=0x0000, CULL_FACE=0x0B44;
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate uint CreateShaderFn(uint type);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void ShaderSourceFn(uint shader, int count, IntPtr[] str, IntPtr length);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void CompileShaderFn(uint shader);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void GetShaderivFn(uint shader, uint pname, out int param);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void GetShaderInfoLogFn(uint shader, int maxLength, out int length, StringBuilder infoLog);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate uint CreateProgramFn();
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void AttachShaderFn(uint program, uint shader);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void LinkProgramFn(uint program);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void GetProgramivFn(uint program, uint pname, out int param);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void GetProgramInfoLogFn(uint program, int maxLength, out int length, StringBuilder infoLog);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void UseProgramFn(uint program);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet=CharSet.Ansi)] public delegate int GetUniformLocationFn(uint program, string name);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void Uniform1iFn(int location, int value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void Uniform1fFn(int location, float value);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void Uniform3fFn(int location, float x, float y, float z);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void ActiveTextureFn(uint texture);
+    public static T Proc<T>(string name) where T : class {
+        try {
+            IntPtr p = wglGetProcAddress(name);
+            if (p == IntPtr.Zero) return null;
+            return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T));
+        } catch { return null; }
+    }
+}
+class Gdi {
+    [DllImport("gdi32.dll")] public static extern IntPtr ChoosePixelFormat(IntPtr hdc, ref PIXELFORMATDESCRIPTOR pfd);
+    [DllImport("gdi32.dll")] public static extern bool SetPixelFormat(IntPtr hdc, int format, ref PIXELFORMATDESCRIPTOR pfd);
+    [DllImport("gdi32.dll")] public static extern bool SwapBuffers(IntPtr hdc);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential)] public struct PIXELFORMATDESCRIPTOR {
+        public ushort nSize, nVersion; public uint dwFlags; public byte iPixelType,cColorBits,cRedBits,cRedShift,cGreenBits,cGreenShift,cBlueBits,cBlueShift,cAlphaBits,cAlphaShift,cAccumBits,cAccumRedBits,cAccumGreenBits,cAccumBlueBits,cAccumAlphaBits,cDepthBits,cStencilBits,cAuxBuffers,iLayerType,bReserved; public uint dwLayerMask,dwVisibleMask,dwDamageMask;
+    }
+}
+
+class Surface {
+    public string Name=""; public List<float[]> Verts=new List<float[]>();
+    public List<float[][]> Frames=new List<float[][]>();
+    public List<float[]> UVs=new List<float[]>(); public List<int[]> Tris=new List<int[]>();
+    public uint TexId=0; public string TexName=""; public uint NormalId=0; public string NormalName="";
+    public uint SpecId=0; public string SpecName=""; public uint EmissiveId=0; public string EmissiveName="";
+    public string MetaNormal=""; public string MetaSpec=""; public string MetaEmissive="";
+    public float[] Tint = new float[]{1f,1f,1f,1f};
+    public float NormalScale = 1f;
+    public float[] EmissiveTint = new float[]{1f,1f,1f,1f};
+    public bool Visible=true;
+    public bool IsFx=false; public int FxKind=0; public bool IsLiquid=false; public bool DarkOrb=false;
+    public float FxR=1f, FxG=1f, FxB=1f, FxA=0.75f;
+    public float FxScrollU=0f, FxScrollV=0f, FxSpin=1f, FxPhase=0f;
+    public float FxCx=0.5f, FxCy=0.5f, FxRx=0.5f, FxRy=0.5f;
+    public float UvTileU=1f, UvTileV=1f;
+    public string Role="body"; public bool HitOnly=false;
+    public string AnimType="", AnimAxis="";
+    public float AnimCx=0, AnimCy=0, AnimCz=0, AnimSpeed=0, AnimAmp=0, AnimPhase=0, AnimDu=0, AnimDv=0;
+    public float AnimAx=0, AnimAy=1, AnimAz=0;
+    public string OriginalTexName=""; public uint OriginalTexId=0;
+    public string ColorMaskName=""; public uint ColorMaskId=0; public bool UseColor=false;
+    public bool Companion=false;
+    public bool Accessory=false;
+    public bool Hoverboard=false;
+    public bool IsHair=false;
+    public float[] HairSway=null;
+    public int AnimNode=-1;
+    public List<float[]> Normals=new List<float[]>();
+    public float[] RestFlat=null; public byte[] VBone=null; public byte[] VWeight=null;
+    static long PosKey(float x,float y,float z){
+        int qx=(int)Math.Round(x*1024f), qy=(int)Math.Round(y*1024f), qz=(int)Math.Round(z*1024f);
+        return ((long)(qx & 0x1FFFFF) << 42) | ((long)(qy & 0x1FFFFF) << 21) | (long)(qz & 0x1FFFFF);
+    }
+    public void ComputeNormals(){
+        // Crease-aware smooth normals across duplicate/UV-seam vertices: QC meshes store
+        // split vertices per triangle/UV island, so per-index normals look faceted.
+        int n=Verts.Count; if(n<=0){ Normals.Clear(); return; }
+        int nt=Tris.Count;
+        var fn=new float[nt*3];
+        var posFaces=new Dictionary<long,List<int>>(Math.Max(64,nt));
+        var vref=new float[n*3];
+        long[] vkey=new long[n];
+        for(int i=0;i<n;i++){ var v=Verts[i]; vkey[i]=PosKey(v[0],v[1],v[2]); }
+        for(int fi=0;fi<nt;fi++){
+            var t=Tris[fi]; if(t==null||t.Length<3) continue;
+            int a=t[0],b=t[1],c=t[2];
+            if(a<0||b<0||c<0||a>=n||b>=n||c>=n) continue;
+            var pa=Verts[a]; var pb=Verts[b]; var pc=Verts[c];
+            float ux=pb[0]-pa[0], uy=pb[1]-pa[1], uz=pb[2]-pa[2];
+            float vx=pc[0]-pa[0], vy=pc[1]-pa[1], vz=pc[2]-pa[2];
+            float nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+            fn[fi*3]=nx; fn[fi*3+1]=ny; fn[fi*3+2]=nz;
+            int[] vs={a,b,c};
+            for(int k=0;k<3;k++){
+                int vi=vs[k];
+                vref[vi*3]+=nx; vref[vi*3+1]+=ny; vref[vi*3+2]+=nz;
+                long key=vkey[vi]; List<int> list;
+                if(!posFaces.TryGetValue(key,out list)){ list=new List<int>(); posFaces[key]=list; }
+                if(list.Count==0 || list[list.Count-1]!=fi) list.Add(fi);
+            }
+        }
+        float cosCrease=0.4226f; // ~65 degrees
+        Normals.Clear(); Normals.Capacity=n;
+        for(int i=0;i<n;i++){
+            float rx=vref[i*3], ry=vref[i*3+1], rz=vref[i*3+2];
+            float rl=(float)Math.Sqrt(rx*rx+ry*ry+rz*rz);
+            if(rl>1e-8f){ rx/=rl; ry/=rl; rz/=rl; } else { rx=0f; ry=1f; rz=0f; }
+            float sx=0f, sy=0f, sz=0f;
+            List<int> cand;
+            if(posFaces.TryGetValue(vkey[i],out cand)){
+                for(int c=0;c<cand.Count;c++){
+                    int fi=cand[c]; float nx=fn[fi*3], ny=fn[fi*3+1], nz=fn[fi*3+2];
+                    float nl=(float)Math.Sqrt(nx*nx+ny*ny+nz*nz); if(nl<1e-10f) continue;
+                    float dot=(nx*rx+ny*ry+nz*rz)/nl;
+                    if(dot>=cosCrease){ sx+=nx; sy+=ny; sz+=nz; }
+                }
+            }
+            float len=(float)Math.Sqrt(sx*sx+sy*sy+sz*sz);
+            if(len<1e-8f){ Normals.Add(new[]{rx,ry,rz}); }
+            else Normals.Add(new[]{sx/len,sy/len,sz/len});
+        }
+    }
+    public void SetFrame(int frame){ if(Frames.Count==0) return; if(frame<0) frame=0; if(frame>=Frames.Count) frame=Frames.Count-1; Verts = new List<float[]>(Frames[frame]); ComputeNormals(); }
+}
+class Model {
+    public List<Surface> Surfaces=new List<Surface>(); public string Name=""; public string Path=""; public string DisplayTag="";
+    public float MinX,MinY,MinZ,MaxX,MaxY,MaxZ; public int FrameCount=1; public int CurrentFrame=0;
+    public int FireAxis=-1; public int FireDir=1; public float[] FireMuzzle=null;
+    public float[] TagFlash=null; public float[] TagWeapon=null;
+    public AnimData Anim=null;
+    public ChampRig Rig=null;
+    public void CalcBounds(){ MinX=MinY=MinZ=1e9f; MaxX=MaxY=MaxZ=-1e9f; foreach(var s in Surfaces) foreach(var v in s.Verts){ if(v[0]<MinX)MinX=v[0]; if(v[1]<MinY)MinY=v[1]; if(v[2]<MinZ)MinZ=v[2]; if(v[0]>MaxX)MaxX=v[0]; if(v[1]>MaxY)MaxY=v[1]; if(v[2]>MaxZ)MaxZ=v[2]; } if(MinX>MaxX){MinX=MinY=MinZ=-1;MaxX=MaxY=MaxZ=1;} }
+    public float Radius(){ return (float)Math.Sqrt((MaxX-MinX)*(MaxX-MinX)+(MaxY-MinY)*(MaxY-MinY)+(MaxZ-MinZ)*(MaxZ-MinZ))/2f; }
+    public float[] Center(){ return new[]{(MinX+MaxX)/2f,(MinY+MaxY)/2f,(MinZ+MaxZ)/2f}; }
+    public void SetFrame(int frame){ if(FrameCount<=0) FrameCount=1; if(frame<0) frame=0; if(frame>=FrameCount) frame=FrameCount-1; CurrentFrame=frame; foreach(var s in Surfaces) s.SetFrame(frame); }
+    public bool HasGauntletAnim(){ foreach(var s in Surfaces){ if((!string.IsNullOrEmpty(s.Role) && s.Role!="body") || s.HitOnly || !string.IsNullOrEmpty(s.AnimType)) return true; } return false; }
+}
+class ChampRig {
+    public string Token=""; public string[] Names=null; public int N=0; public int[] Parent=null; public float[] Pos=null; public float[] BindQ=null;
+    public bool[] Skip=null; public float[][] BindInv=null; public float[][] World=null;
+}
+class ChampClipEntry { public string File=""; public string Category=""; }
+class ChampClipData {
+    public float Fps=30f, Duration=1f; public int SampleCount=0;
+    public int[] StaticIdx=null; public float[][] StaticRot=null; public int[] DynIdx=null; public float[][][] Frames=null;
+    public int[] StaticTIdx=null; public int[] DynTIdx=null; public float[][] StaticT=null; public float[][][] TransFrames=null;
+}
+
+class AccessoryDef { public string Item=""; public string Slot=""; public float Scale=1f; public string Kind="item"; }
+class AnimClip { public string Name=""; public float Start,End,Len,Time; }
+class AnimObject { public float[] T=new float[]{0,0,0}; public float[] R=new float[]{1,0,0,0}; public float[] S=new float[]{1,1,1}; public float[] PT,PR,PS; public float V=1f; public float[] PV; }
+class AnimNodeData { public int Parent=-1; public int Obj=-1; public float[] Bind=new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1}; }
+static class AnimMath {
+    public static float[] Identity(){ return new float[]{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}; }
+    public static float[] Mul(float[] a,float[] b){ var o=new float[16]; for(int r=0;r<4;r++) for(int c=0;c<4;c++){ float s=0; for(int k=0;k<4;k++) s+=a[r*4+k]*b[k*4+c]; o[r*4+c]=s; } return o; }
+    public static float[] Inv(float[] m){
+        float a00=m[0],a01=m[1],a02=m[2],a10=m[4],a11=m[5],a12=m[6],a20=m[8],a21=m[9],a22=m[10];
+        float b01=a22*a11-a12*a21, b11=-a22*a10+a12*a20, b21=a21*a10-a11*a20;
+        double det=(double)a00*b01+(double)a01*b11+(double)a02*b21; if(Math.Abs(det)<1e-30) return Identity(); float id=(float)(1.0/det);
+        float r00=b01*id, r01=(-a22*a01+a02*a21)*id, r02=(a12*a01-a02*a11)*id;
+        float r10=b11*id, r11=(a22*a00-a02*a20)*id, r12=(-a12*a00+a02*a10)*id;
+        float r20=b21*id, r21=(-a21*a00+a01*a20)*id, r22=(a11*a00-a01*a10)*id;
+        float tx=m[3], ty=m[7], tz=m[11];
+        var o=Identity();
+        o[0]=r00;o[1]=r01;o[2]=r02;o[4]=r10;o[5]=r11;o[6]=r12;o[8]=r20;o[9]=r21;o[10]=r22;
+        o[3]=-(r00*tx+r01*ty+r02*tz); o[7]=-(r10*tx+r11*ty+r12*tz); o[11]=-(r20*tx+r21*ty+r22*tz);
+        return o;
+    }
+    public static float[] Compose(float[] t,float[] q,float[] s){
+        float w=(q!=null&&q.Length>=4)?q[0]:1f, x=(q!=null&&q.Length>=4)?q[1]:0f, y=(q!=null&&q.Length>=4)?q[2]:0f, z=(q!=null&&q.Length>=4)?q[3]:0f;
+        float n=(float)Math.Sqrt(w*w+x*x+y*y+z*z); if(n<1e-8f){ w=1;x=y=z=0;n=1; } w/=n;x/=n;y/=n;z/=n;
+        // Saber animation quaternions use the row-vector convention; transpose for column-vector math.
+        x=-x; y=-y; z=-z;
+        float sx=(s!=null&&s.Length>=3)?s[0]:1f, sy=(s!=null&&s.Length>=3)?s[1]:1f, sz=(s!=null&&s.Length>=3)?s[2]:1f;
+        float tx=(t!=null&&t.Length>=3)?t[0]:0f, ty=(t!=null&&t.Length>=3)?t[1]:0f, tz=(t!=null&&t.Length>=3)?t[2]:0f;
+        float r00=1-2*(y*y+z*z), r01=2*(x*y-w*z), r02=2*(x*z+w*y);
+        float r10=2*(x*y+w*z), r11=1-2*(x*x+z*z), r12=2*(y*z-w*x);
+        float r20=2*(x*z-w*y), r21=2*(y*z+w*x), r22=1-2*(x*x+y*y);
+        var o=Identity();
+        o[0]=r00*sx; o[1]=r01*sy; o[2]=r02*sz; o[3]=tx;
+        o[4]=r10*sx; o[5]=r11*sy; o[6]=r12*sz; o[7]=ty;
+        o[8]=r20*sx; o[9]=r21*sy; o[10]=r22*sz; o[11]=tz;
+        return o;
+    }
+    public static float[] ToGl(float[] m){
+        // row-major M (v' = M*v) -> OpenGL column-major array
+        return new float[]{ m[0],m[4],m[8],m[12], m[1],m[5],m[9],m[13], m[2],m[6],m[10],m[14], m[3],m[7],m[11],m[15] };
+    }
+}
+class AnimData {
+    public List<AnimClip> Clips=new List<AnimClip>();
+    public List<AnimObject> Objs=new List<AnimObject>();
+    public List<AnimNodeData> Nodes=new List<AnimNodeData>();
+    public int[] SubNodes=new int[0]; public int Frames=0;
+    public float[][] StaticLocal; public float[][] BindInv; public bool[] Visible; public float UnitScale=1f;
+    public void Prepare(){
+        int n=Nodes.Count; StaticLocal=new float[n][]; BindInv=new float[n][];
+        // meta.nodes[].b is the WORLD bind matrix (OGM prop 9, column-vector after transpose);
+        // derive each static node's local matrix relative to its parent.
+        for(int i=0;i<n;i++) BindInv[i]=AnimMath.Inv(Nodes[i].Bind);
+        for(int i=0;i<n;i++){
+            if(Nodes[i].Obj>=0){ StaticLocal[i]=null; continue; }
+            int p=Nodes[i].Parent;
+            StaticLocal[i] = (p>=0 && p<n) ? AnimMath.Mul(BindInv[p], Nodes[i].Bind) : (float[])Nodes[i].Bind.Clone();
+        }
+    }
+    public AnimClip Find(string name){ foreach(var c in Clips) if(string.Equals(c.Name,name,StringComparison.OrdinalIgnoreCase)) return c; return null; }
+    static float SampleComp(float[] arr,int dim,int comp,float f){
+        if(arr==null || arr.Length<dim) return 0f;
+        int keys=arr.Length/dim; if(keys<=0) return 0f;
+        if(f<0) f=0; if(f>keys-1) f=keys-1; int i0=(int)Math.Floor(f); int i1=Math.Min(keys-1,i0+1); float u=f-i0;
+        float v0=arr[i0*dim+comp], v1=arr[i1*dim+comp]; return v0+(v1-v0)*u;
+    }
+    public float[] LocalAt(AnimObject o,float f){
+        float[] t=o.T, q=o.R, s=o.S;
+        if(o.PT!=null && o.PT.Length>=3) t=new float[]{ SampleComp(o.PT,3,0,f), SampleComp(o.PT,3,1,f), SampleComp(o.PT,3,2,f) };
+        if(o.PR!=null && o.PR.Length>=4) q=new float[]{ SampleComp(o.PR,4,0,f), SampleComp(o.PR,4,1,f), SampleComp(o.PR,4,2,f), SampleComp(o.PR,4,3,f) };
+        if(o.PS!=null && o.PS.Length>=3) s=new float[]{ SampleComp(o.PS,3,0,f), SampleComp(o.PS,3,1,f), SampleComp(o.PS,3,2,f) };
+        return AnimMath.Compose(t,q,s);
+    }
+    public float[][] ComputeDeltas(float frame){
+        int n=Nodes.Count;
+        // animOBJ_ANIM stores WORLD transforms; nodes[].b is the WORLD bind matrix.
+        // Static leaf nodes rigidly follow the nearest animated ancestor.
+        var animDelta=new float[n][]; var animVis=new bool[n]; var hasAnim=new bool[n];
+        for(int i=0;i<n;i++){
+            int oi=Nodes[i].Obj;
+            if(oi>=0 && oi<Objs.Count){
+                var o=Objs[oi]; var d=AnimMath.Mul(LocalAt(o,frame),BindInv[i]);
+                if(UnitScale>0f && Math.Abs(UnitScale-1f)>1e-6f){ d[3]*=UnitScale; d[7]*=UnitScale; d[11]*=UnitScale; }
+                bool vis=true; if(o.PV!=null && o.PV.Length>0) vis=SampleComp(o.PV,1,0,frame)>0.35f; else vis=o.V>0.35f;
+                animDelta[i]=d; animVis[i]=vis; hasAnim[i]=true;
+            }
+        }
+        var deltas=new float[n][]; Visible=new bool[n];
+        for(int i=0;i<n;i++){
+            if(hasAnim[i]){ deltas[i]=animDelta[i]; Visible[i]=animVis[i]; continue; }
+            int a=Nodes[i].Parent, guard=0; bool found=false; bool vis=true;
+            while(a>=0 && a<n && guard++<256){ if(hasAnim[a]){ found=true; vis=animVis[a]; break; } a=Nodes[a].Parent; }
+            if(found){ deltas[i]=animDelta[a]; Visible[i]=vis; }
+            else { deltas[i]=AnimMath.Identity(); Visible[i]=true; }
+        }
+        return deltas;
+    }
+}
+class MiniJson {
+    string s; int p;
+    public static object Parse(string text){ var j=new MiniJson(); j.s=text; j.p=0; return j.Value(); }
+    void Ws(){ while(p<s.Length && char.IsWhiteSpace(s[p])) p++; }
+    object Value(){
+        Ws(); if(p>=s.Length) return null; char c=s[p];
+        if(c=='{'){ p++; var d=new Dictionary<string,object>(); Ws(); if(p<s.Length && s[p]=='}'){ p++; return d; } while(true){ Ws(); string k=Key(); Ws(); if(p<s.Length && s[p]==':') p++; object v=Value(); d[k]=v; Ws(); if(p<s.Length && s[p]==','){ p++; continue; } if(p<s.Length && s[p]=='}'){ p++; } break; } return d; }
+        if(c=='['){ p++; var l=new List<object>(); Ws(); if(p<s.Length && s[p]==']'){ p++; return l; } while(true){ l.Add(Value()); Ws(); if(p<s.Length && s[p]==','){ p++; continue; } if(p<s.Length && s[p]==']'){ p++; } break; } return l; }
+        if(c=='"') return Str();
+        if(c=='t'){ p+=4; return true; } if(c=='f'){ p+=5; return false; } if(c=='n'){ p+=4; return null; }
+        int st=p; while(p<s.Length && (char.IsDigit(s[p])||s[p]=='-'||s[p]=='+'||s[p]=='.'||s[p]=='e'||s[p]=='E')) p++;
+        double dv=0; double.TryParse(s.Substring(st,p-st), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv); return dv;
+    }
+    string Key(){ Ws(); if(p<s.Length && s[p]=='"') return Str(); int st=p; while(p<s.Length && s[p]!=':' && s[p]!=',' && s[p]!='}') p++; return s.Substring(st,p-st).Trim(); }
+    string Str(){ if(p<s.Length && s[p]=='"') p++; var sb=new StringBuilder(); while(p<s.Length && s[p]!='"'){ if(s[p]=='\\' && p+1<s.Length){ p++; char e=s[p]; sb.Append(e=='n'?'\n':(e=='t'?'\t':e)); } else sb.Append(s[p]); p++; } if(p<s.Length) p++; return sb.ToString(); }
+    public static Dictionary<string,object> AsDict(object o){ return o as Dictionary<string,object>; }
+    public static List<object> AsList(object o){ return o as List<object>; }
+    public static float Num(Dictionary<string,object> d,string k,float def){ if(d==null || !d.ContainsKey(k)) return def; object v=d[k]; if(v is double) return (float)(double)v; if(v is bool) return ((bool)v)?1f:0f; return def; }
+    public static int Int(Dictionary<string,object> d,string k,int def){ if(d==null || !d.ContainsKey(k)) return def; object v=d[k]; if(v is double) return (int)Math.Round((double)v); return def; }
+    public static string StrVal(Dictionary<string,object> d,string k,string def){ if(d==null || !d.ContainsKey(k)) return def; return d[k] as string ?? def; }
+    public static float[] Floats(object o){ var l=o as List<object>; if(l==null) return null; var a=new float[l.Count]; for(int i=0;i<l.Count;i++){ object v=l[i]; a[i]= v is double ? (float)(double)v : 0f; } return a; }
+}
+
+class ViewerForm : Form, IMessageFilter {
+    public const string AppName = "ModelViewerNative";
+    public const string AppVersion = "1.0.0";
+    public const string AppAuthor = "promi";
+    public const string AppCopyright = "Copyright (c) 2026 promi";
+    public const string AppLicense = "MIT License";
+    public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
+    IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
+    int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
+    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel;
+    Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel; ListBox files, variants, skinsList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
+    string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
+    Color themeBg = Color.FromArgb(24,28,34);
+    Color themePanel = Color.FromArgb(40,40,46);
+    Color themeText = Color.Gainsboro;
+    Color themeAccent = Color.LightGreen;
+    string themeName = "Dark";
+    List<string> history = new List<string>(); int historyIndex=-1;
+    bool animPlaying=false; double animFps=10; DateTime animLast=DateTime.UtcNow; Label animLabel; Button btnAnimPlay; Button btnHit; Button btnFire; Button btnReload;
+    // --- TPL-baked weapon animation (reload / shoot / idle) ---
+    AnimData animCur=null; AnimClip clipCur=null; double clipStartTime=0; bool clipLoop=false; string playKind="idle"; float animFrameNow=0f; float[][] animDeltas=null;
+    string clipIdleName="", clipShootName=""; List<AnimClip> clipReloadSeq=null; int reloadSeqIdx=0; bool startupReload=false; string startupAnimClip=""; string startupAccessory="";
+    // --- champion skeletal animation (QCM1 rig + QC .nsa clips) ---
+    bool champAnim=false; bool champRestPose=false; string champToken=""; string champIdleFile="", champMoveFile="", champShootFile="", champJumpFile="";
+    List<ChampClipEntry> champEntries=null;
+    ChampClipData champClip=null; string champClipFile=""; double champClipStart=0; bool champClipLoop=true; int champLastFrame=-1; double champLastPos=-1; float champAnimSpeed=0.5f;
+    Dictionary<string,ChampClipData> champClipCache=new Dictionary<string,ChampClipData>(StringComparer.OrdinalIgnoreCase);
+    float[][] champSkin=null;
+    string auditDir="", auditOut="", shotsDir=""; bool auditStarted=false; float startupAnimFrame=-1f; float startupDist=0f, startupYaw=float.NaN, startupPitch=float.NaN; bool showFirstPerson=true, showWorldModels=true, showCompanion=true;
+    Dictionary<uint,string> texIdPath=new Dictionary<uint,string>();
+
+    bool autoAttack=false; DateTime lastAutoHit=DateTime.MinValue; DateTime lastHit=DateTime.MinValue; DateTime animStart=DateTime.UtcNow; const double HitDuration=0.42;
+    // --- per-weapon firing simulation ---
+    bool autoFire=false; DateTime nextFire=DateTime.MinValue; DateTime lastShot=DateTime.MinValue; double burstNext=0; int burstLeft=0;
+    int weaponAxis=2; float weaponDir=1f; float[] muzzleLocal=new float[]{0,0,0}; float modelR=1f; float weaponKick=0f;
+    WProfile wProfile=null;
+    List<WFxProj> wProjs=new List<WFxProj>(); List<WFxBeam> wBeams=new List<WFxBeam>(); List<WFxFlash> wFlashes=new List<WFxFlash>(); List<WFxShell> wShells=new List<WFxShell>();
+    class WProfile { public string Kind="bullet"; public float Interval=0.25f; public int Burst=1; public float BurstGap=0.07f; public float Speed=4.5f; public float Gravity=0f; public float Size=0.10f; public float R=1f,G=0.82f,B=0.45f; public float Recoil=1.0f; public bool Shells=false; public bool Pump=false; public float Spread=0.04f; public float Life=0.65f; public float TrailSize=0.09f; public string Model=""; public float ModelScale=0.25f; public float Spin=0f; public float Pulse=0f; public float PulseRate=8f; public float Glow=1f; public int Pellets=9; public string Label=""; }
+    class WFxProj { public float X,Y,Z,VX,VY,VZ,AX,AY,AZ,Age,Life,Size,R,G,B; public string Kind="ball"; public float Seed; public bool Explode=true; public bool HitFlash=true; public string ModelName=""; public float ModelScale=0.25f; public float Spin=0f; public float Pulse=0f; public float PulseRate=8f; public float Glow=1f; }
+    class ProjInfo { public Model M=null; public List<Surface> Parts=new List<Surface>(); public float MinX,MinY,MinZ,MaxX,MaxY,MaxZ; }
+    Dictionary<string,ProjInfo> projModels=new Dictionary<string,ProjInfo>(StringComparer.OrdinalIgnoreCase);
+    uint glowTexId=0;
+    class WFxBeam { public float X1,Y1,Z1,X2,Y2,Z2,Age,Life,Width,R,G,B,Seed; public string Kind="tracer"; }
+    class WFxFlash { public float X,Y,Z,Age,Life,Size,R,G,B,VX,VY,VZ; public string Kind="muzzle"; }
+    class WFxShell { public float X,Y,Z,VX,VY,VZ,Age,Life,Rot,RotSpeed,AX,AY,AZ; }
+    bool useLighting=true, useNormalMaps=true, invertNormalY=true, useOriginalScale=false;
+    ToolStripMenuItem miSkinsMenu, miCompanionMenu, miAccessoriesMenu; Dictionary<string,uint> texLookupCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, Dictionary<string,string>> texIndexByRoot = new Dictionary<string, Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string,string> GetTexIndex(string root){
+        lock(texIndexByRoot){ Dictionary<string,string> hit; if(texIndexByRoot.TryGetValue(root, out hit)) return hit; }
+        var idx = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        try{
+            foreach(var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)){
+                var fl = f.ToLowerInvariant();
+                if(fl.Contains("recycle.bin") || fl.Contains("system volume information")) continue;
+                var fn = Path.GetFileName(f);
+                if(!idx.ContainsKey(fn)) idx[fn] = f;
+            }
+        }catch(Exception ex){ Log("TEX INDEX WARN "+ex.Message); }
+        lock(texIndexByRoot){ texIndexByRoot[root] = idx; }
+        return idx;
+    }
+    Dictionary<string,uint> texCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+    bool shaderOk=false; uint shaderProg=0, whiteTexId=0;
+    bool fxOk=false; uint fxProg=0;
+    int fxU_Tex=-1,fxU_Color=-1,fxU_Alpha=-1,fxU_Time=-1,fxU_Mode=-1,fxU_Spin=-1,fxU_Phase=-1,fxU_ScrollU=-1,fxU_ScrollV=-1,fxU_UvCx=-1,fxU_UvCy=-1,fxU_UvRx=-1,fxU_UvRy=-1;
+    int uOrbCenter=-1;
+    int uAlbedo=-1,uNormalMap=-1,uHasNormal=-1,uFlipY=-1,uNormalStrength=-1,uLightDir=-1,uFillDir=-1,uTint=-1,uEmissiveTint=-1,uSpecMap=-1,uEmissiveMap=-1,uHasSpec=-1,uHasEmissive=-1,uOpacity=-1,uUseAlbedoAlpha=-1,uAlphaTest=-1,uTime=-1,uIsHair=-1,uHairAmp=-1,uColorMask=-1,uUseColorMask=-1,uColorA=-1,uColorB=-1,uDarkOrb=-1;
+    GL.CreateShaderFn fCreateShader; GL.ShaderSourceFn fShaderSource; GL.CompileShaderFn fCompileShader; GL.GetShaderivFn fGetShaderiv; GL.GetShaderInfoLogFn fGetShaderInfoLog;
+    GL.CreateProgramFn fCreateProgram; GL.AttachShaderFn fAttachShader; GL.LinkProgramFn fLinkProgram; GL.GetProgramivFn fGetProgramiv; GL.GetProgramInfoLogFn fGetProgramInfoLog;
+    GL.UseProgramFn fUseProgram; GL.GetUniformLocationFn fGetUniformLocation; GL.Uniform1iFn fUniform1i; GL.Uniform1fFn fUniform1f; GL.Uniform3fFn fUniform3f; GL.ActiveTextureFn fActiveTexture;
+    public ViewerForm(string[] args){
+        Text = AppName + " v" + AppVersion + " - Native Model Viewer"; Width=1500; Height=900; StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(30,34,40); ForeColor=Color.Gainsboro; Font=new Font("Segoe UI",9f);
+        exeDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+        logPath = Path.Combine(exeDir, "ModelViewerNative.log"); Log("START " + AppName + " v" + AppVersion + " | " + AppCopyright + " | " + AppLicense);
+        menu = new MenuStrip();
+        var file = new ToolStripMenuItem("File");
+        var open = new ToolStripMenuItem("Open MD3/QCM1..."); open.Click+=(s,e)=>OpenDialog();
+        var openFolder = new ToolStripMenuItem("Open folder..."); openFolder.Click+=(s,e)=>PickFolder();
+        var shot = new ToolStripMenuItem("Save screenshot (F12)"); shot.Click+=(s,e)=>SaveScreenshot();
+        var quit = new ToolStripMenuItem("Exit"); quit.Click+=(s,e)=>Close();
+        file.DropDownItems.Add(open); file.DropDownItems.Add(openFolder); file.DropDownItems.Add(shot); file.DropDownItems.Add(quit); menu.Items.Add(file);
+        var help = new ToolStripMenuItem("Help");
+        var about = new ToolStripMenuItem("About " + AppName + "...");
+        about.Click += (s,e) => {
+            MessageBox.Show(
+                AppName + " v" + AppVersion + "\n\n" +
+                "Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets.\n" +
+                "Viewer: QCM1/MD3, third-person weapons, champions, skins, accessories, companions, hair, FX layers, screenshots, batch QL MD3 conversion.\n\n" +
+                AppCopyright + ". All rights reserved.\n" +
+                "License: " + AppLicense + "\n\n" +
+                "Unofficial fan tool. Quake Champions and Quake Live are trademarks of their respective owners; game assets are not included.",
+                "About " + AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        };
+        help.DropDownItems.Add(about); menu.Items.Add(help);
+        Controls.Add(menu); MainMenuStrip=menu;
+        status=new StatusStrip(); statusLabel=new ToolStripStatusLabel("Ready"); status.Items.Add(statusLabel); Controls.Add(status);
+        bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
+        var logTop = new Panel{Dock=DockStyle.Top, Height=28};
+        var lblLog = new Label{Text="Log", ForeColor=Color.Gainsboro, Dock=DockStyle.Left, Width=80};
+        var btnOpenLog = new Button{Text="Open log", Dock=DockStyle.Right, Width=170};
+        btnOpenLog.Click+=(s,e)=>{ try{ if(File.Exists(logPath)) Process.Start("notepad.exe", logPath); }catch{} };
+        var btnClearLog = new Button{Text="Clear", Dock=DockStyle.Right, Width=120};
+        btnClearLog.Click+=(s,e)=>{ logBox.Clear(); };
+        logTop.Controls.Add(btnClearLog); logTop.Controls.Add(btnOpenLog); logTop.Controls.Add(lblLog);
+        logBox = new TextBox{Dock=DockStyle.Fill, Multiline=true, ScrollBars=ScrollBars.Both, ReadOnly=true, BackColor=Color.FromArgb(12,14,18), ForeColor=Color.Gainsboro, Font=new Font("Consolas",9f), WordWrap=false};
+        bottom.Controls.Add(logBox); bottom.Controls.Add(logTop);
+        bottom.Controls.SetChildIndex(logBox, 0);
+        bottom.Controls.SetChildIndex(logTop, 1);
+
+        // Browser panel (folders/files)
+        left = new Panel{Width=360, Height=420, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle};
+        var browserTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var browserTitleLbl = new Label{Text="  Browser / Files", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        browserTitle.Controls.Add(browserTitleLbl);
+        var lblPath=new Label{Text="Path", ForeColor=Color.Gainsboro, Dock=DockStyle.Top, Height=18};
+        pathBox=new TextBox{Dock=DockStyle.Top, Text="" , Height=24};
+        var navPanel=new Panel{Dock=DockStyle.Top, Height=28};
+        var btnBack=new Button{Text="< Back", Dock=DockStyle.Left, Width=100};
+        var btnFwd=new Button{Text="Forward >", Dock=DockStyle.Left, Width=100};
+        btnBack.Click+=(ss,e)=>NavUp(); btnFwd.Click+=(ss,e)=>NavForward();
+        navPanel.Controls.Add(btnFwd); navPanel.Controls.Add(btnBack);
+        navPanel.Controls.SetChildIndex(btnFwd, 0);
+        navPanel.Controls.SetChildIndex(btnBack, 1);
+        var btnOpen=new Button{Text="Open folder", Dock=DockStyle.Top, Height=28};
+        btnOpen.Click+=(ss,e)=>{ var t=pathBox.Text; if(t=="This PC / Drives"||t=="::drives") GoToDir("::drives",true); else if(Directory.Exists(t)) GoToDir(t,true); else PickFolder(); };
+        files=new ListBox{Dock=DockStyle.Fill, IntegralHeight=false, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        files.DoubleClick+=(ss,e)=>OpenSelected();
+        var filesMenu = new ContextMenuStrip();
+        var miDelete = new ToolStripMenuItem("Удалить с диска");
+        miDelete.Click += (ss,e)=>DeleteSelectedFile();
+        filesMenu.Items.Add(miDelete);
+        files.ContextMenuStrip = filesMenu;
+        AttachCopyMenu(files, filesMenu);
+        files.MouseDown += (ss,e)=>{ if(e.Button==MouseButtons.Right){ int idx = files.IndexFromPoint(e.Location); if(idx>=0) files.SelectedIndex = idx; } };
+        files.MouseUp+=(ss,e)=>{ if(e.Button==MouseButtons.XButton1) NavBack(); if(e.Button==MouseButtons.XButton2) NavForward(); };
+
+        var filterBar = new Panel{Dock=DockStyle.Top, Height=24, BackColor=Color.FromArgb(40,40,46)};
+        chkFirstPerson = new CheckBox{Text="First-person", Checked=true, Dock=DockStyle.Left, Width=112, ForeColor=Color.Gainsboro, BackColor=Color.FromArgb(40,40,46)};
+        chkWorldModels = new CheckBox{Text="World (_tp)", Checked=true, Dock=DockStyle.Left, Width=110, ForeColor=Color.Gainsboro, BackColor=Color.FromArgb(40,40,46)};
+        chkFirstPerson.CheckedChanged+=(ss,e)=>{ showFirstPerson=chkFirstPerson.Checked; ReloadBrowser(); };
+        chkWorldModels.CheckedChanged+=(ss,e)=>{ showWorldModels=chkWorldModels.Checked; ReloadBrowser(); };
+        filterBar.Controls.Add(chkFirstPerson);
+        filterBar.Controls.Add(chkWorldModels);
+
+        left.Controls.Add(browserTitle);
+        left.Controls.Add(lblPath);
+        left.Controls.Add(pathBox);
+        left.Controls.Add(navPanel);
+        left.Controls.Add(filterBar);
+        left.Controls.Add(btnOpen);
+        left.Controls.Add(files);
+        // z-order: lower z-order (higher index) is docked FIRST (topmost). Fill must be index 0.
+        left.Controls.SetChildIndex(files, 0);
+        left.Controls.SetChildIndex(btnOpen, 1);
+        left.Controls.SetChildIndex(filterBar, 2);
+        left.Controls.SetChildIndex(navPanel, 3);
+        left.Controls.SetChildIndex(pathBox, 4);
+        left.Controls.SetChildIndex(lblPath, 5);
+        left.Controls.SetChildIndex(browserTitle, 6);
+
+        // Tools panel (QC/actions/variants)
+        toolsPanel = new Panel{Width=360, Height=420, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle};
+        var toolsTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var toolsTitleLbl = new Label{Text="  Tools / Actions", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        toolsTitle.Controls.Add(toolsTitleLbl);
+
+        var toolsBody = new Panel{Dock=DockStyle.Fill};
+        var toolsTop = new Panel{Dock=DockStyle.Top, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink, BackColor=Color.FromArgb(235,24,28,34)};
+        var lblQc=new Label{Text="QC root", ForeColor=Color.Gainsboro, Dock=DockStyle.Top, Height=18};
+        qcBox=new TextBox{Dock=DockStyle.Top, Text=qcRoot};
+        var btnScanWeapons=new Button{Text="QC weapons", Dock=DockStyle.Top, Height=26};
+        btnScanWeapons.Click+=(ss,e)=>{ qcRoot=qcBox.Text.Trim(); ScanQc("weapons"); };
+        var btnScanChamps=new Button{Text="QC champions", Dock=DockStyle.Top, Height=26};
+        btnScanChamps.Click+=(ss,e)=>{ qcRoot=qcBox.Text.Trim(); ScanQc("champions"); };
+        var btnVariants=new Button{Text="Find variants / skins", Dock=DockStyle.Top, Height=26};
+        btnVariants.Click+=(ss,e)=>FindVariants();
+        var btnExportQcm1=new Button{Text="Export QCM1", Dock=DockStyle.Top, Height=24};
+        btnExportQcm1.Click+=(ss,e)=>ExportCurrent("qcm1");
+        var btnExportMd3=new Button{Text="Export MD3/QL", Dock=DockStyle.Top, Height=24};
+        btnExportMd3.Click+=(ss,e)=>ExportCurrent("md3");
+        var btnExportObj=new Button{Text="Export OBJ", Dock=DockStyle.Top, Height=24};
+        btnExportObj.Click+=(ss,e)=>ExportCurrent("obj");
+        var btnBatch=new Button{Text="Batch export (MD3+QCM1)", Dock=DockStyle.Top, Height=24};
+        btnBatch.Click+=(ss,e)=>BatchExport();
+        var btnToggle=new Button{Text="Hide/Show selected surface", Dock=DockStyle.Top, Height=24};
+        btnToggle.Click+=(ss,e)=>ToggleSelectedSurface();
+        var btnScreenshot=new Button{Text="Screenshot (F12)", Dock=DockStyle.Top, Height=24};
+        btnScreenshot.Click+=(ss,e)=>SaveScreenshot();
+        var btnBatchQl=new Button{Text="Batch convert → QL MD3...", Dock=DockStyle.Top, Height=24};
+        btnBatchQl.Click+=(ss,e)=>ShowBatchQlDialog();
+        info=new Label{Text="Open .md3/.qcm1 or select QC root", ForeColor=Color.LightGreen, Dock=DockStyle.Top, Height=60};
+
+        toolsTop.Controls.Add(btnBatchQl);
+        toolsTop.Controls.Add(btnScreenshot);
+        toolsTop.Controls.Add(btnToggle);
+        toolsTop.Controls.Add(btnBatch);
+        toolsTop.Controls.Add(btnExportObj);
+        toolsTop.Controls.Add(btnExportMd3);
+        toolsTop.Controls.Add(btnExportQcm1);
+        toolsTop.Controls.Add(btnVariants);
+        toolsTop.Controls.Add(info);
+        toolsTop.Controls.Add(btnScanChamps);
+        toolsTop.Controls.Add(btnScanWeapons);
+        toolsTop.Controls.Add(qcBox);
+        toolsTop.Controls.Add(lblQc);
+        toolsTop.Controls.SetChildIndex(btnBatchQl,0);
+        toolsTop.Controls.SetChildIndex(btnScreenshot,1);
+        toolsTop.Controls.SetChildIndex(btnToggle,2);
+        toolsTop.Controls.SetChildIndex(btnBatch,3);
+        toolsTop.Controls.SetChildIndex(btnExportObj,4);
+        toolsTop.Controls.SetChildIndex(btnExportMd3,5);
+        toolsTop.Controls.SetChildIndex(btnExportQcm1,6);
+        toolsTop.Controls.SetChildIndex(btnVariants,7);
+        toolsTop.Controls.SetChildIndex(info,8);
+        toolsTop.Controls.SetChildIndex(btnScanChamps,9);
+        toolsTop.Controls.SetChildIndex(btnScanWeapons,10);
+        toolsTop.Controls.SetChildIndex(qcBox,11);
+        toolsTop.Controls.SetChildIndex(lblQc,12);
+
+        variants=new ListBox{Dock=DockStyle.Fill, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        variants.DoubleClick+=(ss,e)=>ApplyVariant();
+        AttachCopyMenu(variants);
+
+        toolsBody.Controls.Add(variants);
+        toolsBody.Controls.Add(toolsTop);
+        toolsBody.Controls.SetChildIndex(variants,0);
+        toolsBody.Controls.SetChildIndex(toolsTop,1);
+
+        toolsPanel.Controls.Add(toolsBody);
+        toolsPanel.Controls.Add(toolsTitle);
+        toolsPanel.Controls.SetChildIndex(toolsBody,0);
+        toolsPanel.Controls.SetChildIndex(toolsTitle,1);
+
+        detailsPanel = new Panel{Width=320, Height=260, BackColor=Color.FromArgb(235,24,28,34), BorderStyle=BorderStyle.FixedSingle};
+        var detailsTop = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        chkTextures = new CheckBox{Text="Textures", Checked=true, Dock=DockStyle.Left, Width=90, ForeColor=Color.Gainsboro, BackColor=Color.FromArgb(40,40,46)};
+        chkTextures.CheckedChanged+=(ss,e)=>{ showTextures=chkTextures.Checked; glHost.Invalidate(); };
+        var lblDet = new Label{Text="  Surfaces / Textures", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        detailsTop.Controls.Add(lblDet); detailsTop.Controls.Add(chkTextures);
+        detailsTop.Controls.SetChildIndex(lblDet, 0);
+        detailsTop.Controls.SetChildIndex(chkTextures, 1);
+        details=new CheckedListBox{Dock=DockStyle.Fill, CheckOnClick=true, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.None};
+        details.ItemCheck+=(ss,e)=>{ try{ if(fillingDetails || model==null) return; int idx=e.Index; if(idx>=0 && idx<model.Surfaces.Count){ model.Surfaces[idx].Visible = (e.NewValue==CheckState.Checked); glHost.Invalidate(); } }catch{} };
+        details.SelectedIndexChanged+=(ss,e)=>{ try{ if(model==null) return; int idx=details.SelectedIndex; if(idx>=0 && idx<model.Surfaces.Count){ selectedSurface=idx; } }catch{} };
+        AttachCopyMenu(details);
+        var animBar = new Panel{Dock=DockStyle.Bottom, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var btnPrev=new Button{Text="<", Dock=DockStyle.Left, Width=24, FlatStyle=FlatStyle.Flat}; btnPrev.Click+=(ss,e)=>{ StepAnim(-1); };
+        btnAnimPlay=new Button{Text="Play", Dock=DockStyle.Left, Width=42, FlatStyle=FlatStyle.Flat}; btnAnimPlay.Click+=(ss,e)=>{ ToggleAnim(); };
+        var btnRestPose=new Button{Text="Rest", Dock=DockStyle.Left, Width=40, FlatStyle=FlatStyle.Flat}; btnRestPose.Click+=(ss,e)=>{ ShowStandardPose(); };
+        var btnNext=new Button{Text=">", Dock=DockStyle.Left, Width=24, FlatStyle=FlatStyle.Flat}; btnNext.Click+=(ss,e)=>{ StepAnim(1); };
+        btnHit=new Button{Text="Hit", Dock=DockStyle.Left, Width=38, FlatStyle=FlatStyle.Flat}; btnHit.Click+=(ss,e)=>{ TriggerHit(); };
+        btnFire=new Button{Text="Fire", Dock=DockStyle.Left, Width=46, FlatStyle=FlatStyle.Flat}; btnFire.Click+=(ss,e)=>{ FireWeapon(); };
+        btnReload=new Button{Text="Reload", Dock=DockStyle.Left, Width=46, FlatStyle=FlatStyle.Flat}; btnReload.Click+=(ss,e)=>{ ReloadWeapon(); };
+        animLabel=new Label{Text="Frame 0/0", Dock=DockStyle.Fill, ForeColor=Color.Gainsboro, TextAlign=ContentAlignment.MiddleLeft};
+        animBar.Controls.Add(animLabel); animBar.Controls.Add(btnReload); animBar.Controls.Add(btnFire); animBar.Controls.Add(btnHit); animBar.Controls.Add(btnNext); animBar.Controls.Add(btnRestPose); animBar.Controls.Add(btnAnimPlay); animBar.Controls.Add(btnPrev);
+        detailsPanel.Controls.Add(details); detailsPanel.Controls.Add(animBar); detailsPanel.Controls.Add(detailsTop);
+        detailsPanel.Controls.SetChildIndex(details, 0);
+        detailsPanel.Controls.SetChildIndex(animBar, 1);
+        detailsPanel.Controls.SetChildIndex(detailsTop, 2);
+
+        glHost = new Panel{Dock=DockStyle.Fill, BackColor=Color.Black};
+        Controls.Add(glHost); glHost.BringToFront();
+        glHost.MouseDown+=(ss,e)=>{ if(e.Button==MouseButtons.Left || e.Button==MouseButtons.Middle){ dragging=true; lastMouse=e.Location; dragPan=((ModifierKeys & Keys.Shift)==Keys.Shift); glHost.Focus(); glHost.Cursor = dragPan ? Cursors.SizeAll : Cursors.Default; } };
+        glHost.MouseUp+=(ss,e)=>{ dragging=false; dragPan=false; glHost.Cursor=Cursors.Default; };
+        glHost.MouseClick+=(ss,e)=>{ if(e.Button==MouseButtons.Right) { PickAt(e.X,e.Y); ShowSurfaceMenu(e.Location); } };
+        glHost.MouseMove+=(ss,e)=>{ if(!dragging) return; int dx=e.X-lastMouse.X, dy=e.Y-lastMouse.Y; bool shift=((ModifierKeys & Keys.Shift)==Keys.Shift); if(dragPan || shift){ float k=Math.Max(0.05f,dist)*0.0016f; panX += dx*k; panY -= dy*k; } else { yaw += dx*0.5f; pitch += dy*0.5f; if(pitch>89)pitch=89; if(pitch<-89)pitch=-89; } lastMouse=e.Location; glHost.Invalidate(); };
+        glHost.MouseWheel+=(ss,e)=>{ dist *= (e.Delta>0?0.9f:1.1f); if(dist<1)dist=1; if(dist>5000)dist=5000; glHost.Invalidate(); };
+        glHost.Paint+=(ss,e)=>RenderGL(); glHost.Resize+=(ss2,e2)=>{ if(hdc!=IntPtr.Zero){ SetupProjection(); glHost.Invalidate(); } };
+
+        AllowDrop=true; DragEnter+=(ss,e)=>{ if(e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect=DragDropEffects.Copy; };
+        DragDrop+=(ss,e)=>{ var fs=(string[])e.Data.GetData(DataFormats.FileDrop); if(fs!=null && fs.Length>0){ if(Directory.Exists(fs[0])){ GoToDir(fs[0], true); } else if(File.Exists(fs[0])) { TryLoad(fs[0]); GoToDir(Path.GetDirectoryName(fs[0]), true); } } };
+
+        // Skins panel (shown for champions)
+        skinsPanel = new Panel{Width=320, Height=260, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle, Visible=false};
+        var skinsTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var skinsTitleLbl = new Label{Text="  Skins / Variants", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        skinsTitle.Controls.Add(skinsTitleLbl);
+        skinsList = new ListBox{Dock=DockStyle.Fill, IntegralHeight=false, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        skinsList.DoubleClick += (ss,e)=>ApplySelectedSkin();
+        AttachCopyMenu(skinsList);
+        var skinsHint = new Label{Text="Double-click skin to apply", Dock=DockStyle.Top, Height=18, ForeColor=Color.DarkGray};
+        skinsPanel.Controls.Add(skinsList); skinsPanel.Controls.Add(skinsHint); skinsPanel.Controls.Add(skinsTitle);
+        skinsPanel.Controls.SetChildIndex(skinsList,0); skinsPanel.Controls.SetChildIndex(skinsHint,1); skinsPanel.Controls.SetChildIndex(skinsTitle,2);
+
+        // Accessories panel (per-champion vanity items attached to skeleton bones)
+        accessoriesPanel = new Panel{Width=320, Height=240, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle, Visible=false};
+        var accTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var accTitleLbl = new Label{Text="  Accessories (vanity items)", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        accTitle.Controls.Add(accTitleLbl);
+        accessoriesList = new CheckedListBox{Dock=DockStyle.Fill, CheckOnClick=true, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.None};
+        accessoriesList.ItemCheck += (ss,e)=>{ if(fillingAccessories) return; int idx=e.Index; if(idx<0 || idx>=accessoryDefs.Count) return; try{ ToggleAccessory(idx, e.NewValue==CheckState.Checked); }catch(Exception ex){ Log("ACC TOGGLE ERR "+ex.Message); } };
+        AttachCopyMenu(accessoriesList);
+        var accHint = new Label{Text="Check one item per slot (head/back/hand/board)", Dock=DockStyle.Top, Height=18, ForeColor=Color.DarkGray};
+        accessoriesPanel.Controls.Add(accessoriesList); accessoriesPanel.Controls.Add(accHint); accessoriesPanel.Controls.Add(accTitle);
+        accessoriesPanel.Controls.SetChildIndex(accessoriesList,0); accessoriesPanel.Controls.SetChildIndex(accHint,1); accessoriesPanel.Controls.SetChildIndex(accTitle,2);
+
+        Controls.Add(detailsPanel);
+        Controls.Add(bottom);
+        Controls.Add(left);
+        Controls.Add(toolsPanel);
+        Controls.Add(skinsPanel);
+        Controls.Add(accessoriesPanel);
+
+        Action resetLayout = ()=>{ try{
+            left.Size=new Size(340, Math.Max(260, this.ClientSize.Height-260));
+            left.Location=new Point(10,40);
+            toolsPanel.Size=new Size(340, 360);
+            toolsPanel.Location=new Point(360,40);
+            bottom.Size=new Size(Math.Max(500, this.ClientSize.Width-740), 180);
+            bottom.Location=new Point(360, Math.Max(60, this.ClientSize.Height-bottom.Height-60));
+            detailsPanel.Size=new Size(320,260);
+            detailsPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-detailsPanel.Width-10),40);
+            skinsPanel.Size=new Size(320,220);
+            skinsPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-skinsPanel.Width-10), 310);
+            accessoriesPanel.Size=new Size(320,240);
+            accessoriesPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-accessoriesPanel.Width-10), 540);
+            left.Visible=bottom.Visible=detailsPanel.Visible=toolsPanel.Visible=true;
+            // skinsPanel / accessoriesPanel visibility controlled by model type
+            SetDoubleBuffered(left); SetDoubleBuffered(bottom); SetDoubleBuffered(detailsPanel); SetDoubleBuffered(toolsPanel); SetDoubleBuffered(skinsPanel); SetDoubleBuffered(accessoriesPanel);
+            left.BringToFront(); toolsPanel.BringToFront(); detailsPanel.BringToFront(); skinsPanel.BringToFront(); accessoriesPanel.BringToFront(); bottom.BringToFront();
+            Log("LAYOUT files="+files.Items.Count);
+        }catch(Exception ex){ Log("LAYOUT ERR "+ex.Message); } };
+        this.Shown += (ss,e)=>resetLayout();
+        this.Resize += (ss,e)=>{ try{ detailsPanel.Location = new Point(Math.Max(10, this.ClientSize.Width - detailsPanel.Width - 10), 40); bottom.Location = new Point(bottom.Location.X, Math.Max(60, this.ClientSize.Height - bottom.Height - 60)); detailsPanel.BringToFront(); bottom.BringToFront(); }catch{} };
+
+        MakeDraggable(detailsPanel, detailsTop);
+        MakeDraggable(bottom, logTop);
+        MakeDraggable(left, browserTitle);
+        MakeDraggable(toolsPanel, toolsTitle);
+        MakeDraggable(skinsPanel, skinsTitle);
+        MakeDraggable(accessoriesPanel, accTitle);
+
+        // View menu
+        var view = new ToolStripMenuItem("View");
+        var miFiles = new ToolStripMenuItem("Browser panel") { Checked = true, CheckOnClick = true };
+        var miTools = new ToolStripMenuItem("Tools panel") { Checked = true, CheckOnClick = true };
+        var miLog = new ToolStripMenuItem("Log panel") { Checked = true, CheckOnClick = true };
+        var miDetails = new ToolStripMenuItem("Surfaces / Textures panel") { Checked = true, CheckOnClick = true };
+        var miSkins = new ToolStripMenuItem("Skins panel") { Checked = false, CheckOnClick = true };
+        var miCompanion = new ToolStripMenuItem("Companion (drone / turret)") { Checked = showCompanion, CheckOnClick = true };
+        var miAccessories = new ToolStripMenuItem("Accessories panel") { Checked = false, CheckOnClick = true };
+        miSkinsMenu = miSkins;
+        miCompanionMenu = miCompanion;
+        miAccessoriesMenu = miAccessories;
+        miAccessories.CheckedChanged += (ss,e)=>{ if(accessoriesPanel!=null) accessoriesPanel.Visible = miAccessories.Checked; if(accessoriesPanel!=null) accessoriesPanel.BringToFront(); };
+        miCompanion.CheckedChanged += (ss,e)=>{ showCompanion = miCompanion.Checked; UpdateCompanionVisibility(); };
+        miFiles.CheckedChanged += (ss,e)=>{ left.Visible = miFiles.Checked; };
+        miTools.CheckedChanged += (ss,e)=>{ toolsPanel.Visible = miTools.Checked; };
+        miLog.CheckedChanged += (ss,e)=>{ bottom.Visible = miLog.Checked; };
+        miDetails.CheckedChanged += (ss,e)=>{ detailsPanel.Visible = miDetails.Checked; };
+        miSkins.CheckedChanged += (ss,e)=>{ skinsPanel.Visible = miSkins.Checked; };
+        view.DropDownItems.Add(miFiles);
+        view.DropDownItems.Add(miTools);
+        view.DropDownItems.Add(miLog);
+        view.DropDownItems.Add(miDetails);
+        view.DropDownItems.Add(miSkins);
+        view.DropDownItems.Add(miCompanion);
+        view.DropDownItems.Add(miAccessories);
+        view.DropDownItems.Add(new ToolStripSeparator());
+        var miReset = new ToolStripMenuItem("Reset panel layout");
+        miReset.Click += (ss,e)=>{ resetLayout(); miFiles.Checked=miTools.Checked=miLog.Checked=miDetails.Checked=true; miSkins.Checked=false; };
+        view.DropDownItems.Add(miReset);
+        view.DropDownItems.Add(new ToolStripSeparator());
+        var miLighting = new ToolStripMenuItem("Lighting / normal-map shading") { Checked = true, CheckOnClick = true };
+        miLighting.CheckedChanged += (ss,e)=>{ useLighting = miLighting.Checked; glHost.Invalidate(); };
+        var miNormalMaps = new ToolStripMenuItem("Normal maps") { Checked = true, CheckOnClick = true };
+        miNormalMaps.CheckedChanged += (ss,e)=>{ useNormalMaps = miNormalMaps.Checked; glHost.Invalidate(); };
+        var miFlipNormal = new ToolStripMenuItem("Invert normal-map Y (DirectX)") { Checked = true, CheckOnClick = true };
+        miFlipNormal.CheckedChanged += (ss,e)=>{ invertNormalY = miFlipNormal.Checked; glHost.Invalidate(); };
+        var miOriginalScale = new ToolStripMenuItem("Original scale (1:1, no auto-fit)") { Checked = false, CheckOnClick = true };
+        miOriginalScale.CheckedChanged += (ss,e)=>{ useOriginalScale = miOriginalScale.Checked; if(model!=null && useOriginalScale){ float rr=model.Radius(); if(rr>0.0001f && dist < rr*2.5f) dist = rr*2.5f; } glHost.Invalidate(); };
+        view.DropDownItems.Add(miLighting);
+        view.DropDownItems.Add(miNormalMaps);
+        view.DropDownItems.Add(miFlipNormal);
+        view.DropDownItems.Add(miOriginalScale);
+        menu.Items.Add(view);
+
+        var settings = new ToolStripMenuItem("Settings");
+        var miDark = new ToolStripMenuItem("Dark theme"); miDark.Click+=(ss,e)=>{ themeName="Dark"; themeBg=Color.FromArgb(24,28,34); themePanel=Color.FromArgb(40,40,46); themeText=Color.Gainsboro; themeAccent=Color.LightGreen; ApplyTheme(); };
+        var miLight = new ToolStripMenuItem("Light theme"); miLight.Click+=(ss,e)=>{ themeName="Light"; themeBg=Color.FromArgb(240,240,240); themePanel=Color.FromArgb(225,225,225); themeText=Color.Black; themeAccent=Color.DarkGreen; ApplyTheme(); };
+        var miFont = new ToolStripMenuItem("Font..."); miFont.Click+=(ss,e)=>{ try{ using(var fd=new FontDialog()){ fd.Font=this.Font; if(fd.ShowDialog()==DialogResult.OK){ this.Font=fd.Font; ApplyTheme(); } } }catch{} };
+        var miBg = new ToolStripMenuItem("Custom background color..."); miBg.Click+=(ss,e)=>{ using(var cd=new ColorDialog()){ cd.Color=themeBg; if(cd.ShowDialog()==DialogResult.OK){ themeBg=cd.Color; themeName="Custom"; ApplyTheme(); } } };
+        var miPanel = new ToolStripMenuItem("Custom panel color..."); miPanel.Click+=(ss,e)=>{ using(var cd=new ColorDialog()){ cd.Color=themePanel; if(cd.ShowDialog()==DialogResult.OK){ themePanel=cd.Color; themeName="Custom"; ApplyTheme(); } } };
+        var miText = new ToolStripMenuItem("Custom text color..."); miText.Click+=(ss,e)=>{ using(var cd=new ColorDialog()){ cd.Color=themeText; if(cd.ShowDialog()==DialogResult.OK){ themeText=cd.Color; themeName="Custom"; ApplyTheme(); } } };
+        settings.DropDownItems.Add(miDark);
+        settings.DropDownItems.Add(miLight);
+        settings.DropDownItems.Add(new ToolStripSeparator());
+        settings.DropDownItems.Add(miFont);
+        settings.DropDownItems.Add(miBg);
+        settings.DropDownItems.Add(miPanel);
+        settings.DropDownItems.Add(miText);
+        menu.Items.Add(settings);
+
+        timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
+        KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
+        try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; ai--; } else if(args[ai]=="--reload"){ startupReload=true; ai--; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; ai++; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
+        if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
+    }
+    void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
+    void SetStatus(string s){ statusLabel.Text=s; Log(s); }
+    void PushHistory(string path){ if(string.IsNullOrEmpty(path)) return; if(historyIndex>=0 && historyIndex<history.Count && history[historyIndex]==path) return; if(historyIndex < history.Count-1) history.RemoveRange(historyIndex+1, history.Count-historyIndex-1); history.Add(path); historyIndex=history.Count-1; }
+    List<string> dirHistory = new List<string>(); int dirHistoryIndex = -1;
+    void PushDirHistory(string dir){
+        if(string.IsNullOrEmpty(dir)) return;
+        if(dir != "::drives") dir = Path.GetFullPath(dir);
+        if(dirHistoryIndex>=0 && dirHistoryIndex<dirHistory.Count && string.Equals(dirHistory[dirHistoryIndex], dir, StringComparison.OrdinalIgnoreCase)) return;
+        if(dirHistoryIndex < dirHistory.Count-1) dirHistory.RemoveRange(dirHistoryIndex+1, dirHistory.Count-dirHistoryIndex-1);
+        dirHistory.Add(dir); dirHistoryIndex = dirHistory.Count-1;
+    }
+    void GoToDir(string dir, bool push){
+        try{
+            if(string.IsNullOrEmpty(dir) || dir=="::drives"){
+                currentDir="::drives"; pathBox.Text="This PC / Drives";
+                if(push) PushDirHistory(currentDir);
+                LoadFileList();
+                Log("NAV drives hist=" + dirHistoryIndex + "/" + dirHistory.Count);
+                return;
+            }
+            if(!Directory.Exists(dir)) { SetStatus("No dir: "+dir); Log("NAV no dir "+dir); return; }
+            currentDir = Path.GetFullPath(dir);
+            pathBox.Text = currentDir;
+            if(push) PushDirHistory(currentDir);
+            LoadFileList();
+            Log("NAV dir=" + currentDir + " hist=" + dirHistoryIndex + "/" + dirHistory.Count);
+        }catch(Exception ex){ Log("NAV ERR "+ex); SetStatus(ex.Message); }
+    }
+    void NavBack(){
+        try{
+            // mouse4: folder history back
+            if(dirHistoryIndex > 0){
+                dirHistoryIndex--;
+                GoToDir(dirHistory[dirHistoryIndex], false);
+                return;
+            }
+            SetStatus("No back history");
+        }catch(Exception ex){ Log("NAV BACK ERR "+ex); SetStatus(ex.Message); }
+    }
+    void NavForward(){
+        try{
+            // mouse5 / forward: folder history forward
+            if(dirHistoryIndex >= 0 && dirHistoryIndex < dirHistory.Count-1){
+                dirHistoryIndex++;
+                GoToDir(dirHistory[dirHistoryIndex], false);
+                return;
+            }
+            SetStatus("No forward folder");
+        }catch(Exception ex){ Log("NAV FWD ERR "+ex); SetStatus(ex.Message); }
+    }
+    void NavUp(){
+        try{
+            if(string.IsNullOrEmpty(currentDir) || currentDir=="::drives") { SetStatus("Already at drives"); return; }
+            var parent = Directory.GetParent(currentDir);
+            if(parent == null) { GoToDir("::drives", true); return; }
+            var parentPath = parent.FullName;
+            if(dirHistoryIndex > 0 && string.Equals(dirHistory[dirHistoryIndex-1], Path.GetFullPath(parentPath), StringComparison.OrdinalIgnoreCase)){
+                dirHistoryIndex--;
+                GoToDir(dirHistory[dirHistoryIndex], false);
+                return;
+            }
+            GoToDir(parentPath, true);
+        }catch(Exception ex){ Log("NAV UP ERR "+ex); SetStatus(ex.Message); }
+    }
+    protected override void WndProc(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1) NavBack(); if(hi==2) NavForward(); } base.WndProc(ref m); }
+    protected override void OnMouseUp(MouseEventArgs e){ base.OnMouseUp(e); if(e.Button==MouseButtons.XButton1) NavBack(); if(e.Button==MouseButtons.XButton2) NavForward(); }
+    void OpenDialog(){ using(var d=new OpenFileDialog()){ d.Filter="Models|*.md3;*.qcm1|MD3|*.md3|QCM1|*.qcm1|All|*.*"; if(d.ShowDialog()==DialogResult.OK) TryLoad(d.FileName); } }
+    void PickFolder(){ using(var d=new FolderBrowserDialog()){ d.SelectedPath = Directory.Exists(pathBox.Text)?pathBox.Text:exeDir; if(d.ShowDialog()==DialogResult.OK){ GoToDir(d.SelectedPath, true); } } }
+    bool ModelVisibleByView(string name){
+        var n=(name??"").ToLowerInvariant();
+        if(!n.StartsWith("wpn_")) return true;
+        bool isTp=System.Text.RegularExpressions.Regex.IsMatch(n, @"_tp$");
+        return isTp ? showWorldModels : showFirstPerson;
+    }
+    void ReloadBrowser(){ try{ if(!string.IsNullOrEmpty(lastScanKind)) ScanQc(lastScanKind); else LoadFileList(); }catch{} }
+    void LoadFileList(){ try{ files.Items.Clear();
+        if(string.IsNullOrEmpty(currentDir) || currentDir=="::drives"){
+            currentDir = "::drives";
+            pathBox.Text = "This PC / Drives";
+            foreach(var d in DriveInfo.GetDrives()){
+                try{ files.Items.Add("[DIR] " + d.Name); }catch{}
+            }
+            SetStatus("Select drive ("+files.Items.Count+")"); Log("Drives list"); return;
+        }
+        if(!Directory.Exists(currentDir)) { currentDir="::drives"; LoadFileList(); return; }
+        foreach(var d in Directory.GetDirectories(currentDir).OrderBy(x=>x)) files.Items.Add("[DIR] "+Path.GetFileName(d));
+        foreach(var f in Directory.GetFiles(currentDir).OrderBy(x=>x)) { var ext=Path.GetExtension(f).ToLowerInvariant(); if(ext==".md3"||ext==".qcm1"||ext==".tpl"){ if(!ModelVisibleByView(Path.GetFileNameWithoutExtension(f))) continue; files.Items.Add(Path.GetFileName(f)); } }
+        SetStatus("Folder: "+currentDir+" ("+files.Items.Count+" items)"); Log("Folder: "+currentDir+" ("+files.Items.Count+" items)");
+    }catch(Exception ex){ Log("LIST ERR "+ex); SetStatus(ex.Message);} }
+    void OpenSelected(){ if(files.SelectedItem==null) return; var t=files.SelectedItem.ToString(); if(t.StartsWith("=== ")) return; if(t.StartsWith("[DIR] ")){ var name=t.Substring(6); string nd; if(currentDir=="::drives") nd = name; else nd = Path.Combine(currentDir,name); if(Directory.Exists(nd)){ GoToDir(nd, true); } return; } var pth=Path.IsPathRooted(t)?t:Path.Combine(currentDir,t); if(File.Exists(pth)) TryLoad(pth); }
+    void DeleteSelectedFile(){
+        try{
+            if(files.SelectedItem==null) return;
+            var t=files.SelectedItem.ToString();
+            if(t.StartsWith("=== ")) return;
+            string target=null; bool isDir=false;
+            if(t.StartsWith("[DIR] ")){
+                var name=t.Substring(6);
+                target = (currentDir=="::drives") ? name : Path.Combine(currentDir,name);
+                isDir = Directory.Exists(target);
+            } else {
+                target = Path.IsPathRooted(t)?t:Path.Combine(currentDir,t);
+                isDir = Directory.Exists(target);
+                if(!isDir && !File.Exists(target)){ SetStatus("Not found: "+target); return; }
+            }
+            if(string.IsNullOrEmpty(target)) return;
+            var msg = "Удалить с диска?\n\n" + target;
+            if(MessageBox.Show(msg, "Удаление", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if(isDir) Directory.Delete(target, true); else File.Delete(target);
+            files.Items.Remove(files.SelectedItem);
+            SetStatus("Deleted: " + target);
+            Log("DELETE " + target);
+        }catch(Exception ex){ Log("DELETE ERR "+ex.Message); MessageBox.Show(ex.Message, "Delete error"); }
+    }
+    string GuessQcGroup(string name){
+        var n=(name??"").ToLowerInvariant();
+        if(n.StartsWith("cc_")){
+            // group champions by character/class name: cc_<name>_...
+            var parts=n.Split('_');
+            if(parts.Length>=2) return "champion/" + parts[1];
+            return "champions";
+        }
+        if(n.StartsWith("mm_")){
+            var parts=n.Split('_');
+            if(parts.Length>=2) return "champion/" + parts[1];
+            return "champions";
+        }
+        if(n.StartsWith("wpn_")){ string ru; return "weapon/" + CanonicalWeapon(n, out ru); }
+        return "weapon/other";
+    }
+    // Canonical in-game weapon names (Quake Champions / Quake Live / classic Quake series),
+    // English + Russian, used to group all art variants under one weapon.
+    static string CanonicalWeapon(string name, out string ru){
+        string n=(name??"").ToLowerInvariant(); ru="Оружие";
+        if(n.StartsWith("cc_")||n.StartsWith("mm_")){ ru="Чемпион"; return "Champion"; }
+        if(n.Contains("gauntlet")){ ru="Перчатка"; return "Gauntlet"; }
+        if(n.Contains("darkmatter")){ ru="Генератор тёмной материи"; return "Dark Matter Generator"; }
+        if(n.Contains("disruptor")){ ru="Дезинтегратор"; return "Disruptor"; }
+        if(n.Contains("bfg")){ ru="BFG-10K"; return "BFG-10K"; }
+        if(n.Contains("rail")){ ru="Рельсотрон"; return "Railgun"; }
+        if(n.Contains("lightning")||n.Contains("lightgun")||n.Contains("shaft")){ ru="Пушка-молния"; return "Lightning Gun"; }
+        if(n.Contains("rocket")||n.Contains("rl_")){ ru="Ракетница"; return "Rocket Launcher"; }
+        if(n.Contains("grenade")||n.Contains("gl_")){ ru="Гранатомёт"; return "Grenade Launcher"; }
+        if(n.Contains("crossbow")||n.Contains("xbow")){ ru="Арбалет"; return "Crossbow"; }
+        if(n.Contains("tribolt")){ ru="Триболт"; return "Tribolt"; }
+        if(n.Contains("shotgun")||n.Contains("ssg")){
+            if(n.Contains("supper")||n.Contains("super")){ ru="Супердробовик"; return "Super Shotgun"; }
+            ru="Дробовик"; return "Shotgun";
+        }
+        if(n.Contains("nail")){ ru="Гвоздемёт"; return "Nailgun"; }
+        if(n.Contains("chaingun")||n.Contains("machine")||n.Contains("hmg")||n.Contains("mg_")||n.Contains("vulkan")||n.Contains("heavy")){ ru="Тяжёлый пулемёт"; return "Heavy Machine Gun"; }
+        if(n.Contains("plasma")||n.Contains("hyperblaster")||n.Contains("phalanx")){ ru="Плазменная пушка"; return "Plasma Gun"; }
+        if(n.Contains("ice_gun")||n.Contains("iceball")){ ru="Ледяная пушка"; return "Ice Gun"; }
+        if(n.Contains("napalm")||n.Contains("flame")){ ru="Напалм"; return "Napalm Launcher"; }
+        if(n.Contains("water")||n.Contains("bubble")){ ru="Водяная пушка"; return "Water Gun"; }
+        if(n.Contains("strogg_pistol")||n.Contains("quake4_pistol")){ ru="Пистолет"; return "Pistol"; }
+        if(n.Contains("armagon_laser")||n.Contains("laser")){ ru="Лазер"; return "Laser"; }
+        if(n.Contains("etf_rif")){ ru="Винтовка ETF"; return "ETF Rifle"; }
+        if(n.Contains("ripper")){ ru="Риппер"; return "Ripper"; }
+        if(n.Contains("blaster")){ ru="Бластер"; return "Blaster"; }
+        if(n.Contains("shambler")){ ru="Рука шамблера"; return "Shambler Hand"; }
+        if(n.Contains("organic")){ ru="Органическая пушка"; return "Organic Gun"; }
+        return "Weapon";
+    }
+    void ScanQc(string kind){ lastScanKind=kind; try{ files.Items.Clear(); var root=qcBox.Text.Trim(); if(!Directory.Exists(root)){ SetStatus("QC root not found: "+root); return; } var exts=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".tpl",".qcm1",".md3"}; var items=new List<string>();
+        foreach(var f in Directory.EnumerateFiles(root,"*.*",SearchOption.AllDirectories)){ var ext=Path.GetExtension(f).ToLowerInvariant(); if(!exts.Contains(ext)) continue; if(f.IndexOf("[database]",StringComparison.OrdinalIgnoreCase)>=0) continue; var name=Path.GetFileNameWithoutExtension(f); if(name.StartsWith("_")) continue; bool isW=name.StartsWith("wpn_",StringComparison.OrdinalIgnoreCase); bool isC=name.StartsWith("cc_",StringComparison.OrdinalIgnoreCase) || name.StartsWith("mm_",StringComparison.OrdinalIgnoreCase); if(kind=="weapons" && !isW) continue; if(kind=="champions" && !isC) continue; if(!ModelVisibleByView(name)) continue; items.Add(f); if(items.Count>5000) break; }
+        var groups = items.GroupBy(f=>GuessQcGroup(Path.GetFileNameWithoutExtension(f))).OrderBy(g=>g.Key);
+        foreach(var g in groups){ files.Items.Add("=== "+g.Key+" ("+g.Count()+") ==="); foreach(var f in g.OrderBy(x=>x)) files.Items.Add(f); }
+        currentDir = Path.GetFullPath(root); pathBox.Text = currentDir; PushDirHistory(currentDir);
+        SetStatus("QC scan "+kind+": "+items.Count+" grouped"); Log("QC scan "+kind+": "+items.Count+" grouped"); }catch(Exception ex){ Log("SCAN ERR "+ex); SetStatus(ex.Message);} }
+    void FindVariants(){
+        try{
+            variants.Items.Clear();
+            if(model==null) { SetStatus("No model loaded"); return; }
+            var baseName = model.Name;
+            var root = qcBox.Text.Trim();
+            var exts=new HashSet<string>(StringComparer.OrdinalIgnoreCase){".png",".jpg",".jpeg",".tga",".dds",".skin",".tpl",".qcm1",".md3"};
+            var keys = new List<string>{baseName.ToLowerInvariant()};
+            var norm = System.Text.RegularExpressions.Regex.Replace(baseName, @"(_tp|_\d\d)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).ToLowerInvariant();
+            if(!keys.Contains(norm)) keys.Add(norm);
+            var norm2 = System.Text.RegularExpressions.Regex.Replace(norm, @"^wpn_", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if(!keys.Contains(norm2)) keys.Add(norm2);
+            var searchRoots = new List<string>();
+            if(!string.IsNullOrEmpty(currentDir) && Directory.Exists(currentDir)) searchRoots.Add(currentDir);
+            if(!string.IsNullOrEmpty(root) && Directory.Exists(root)) searchRoots.Add(root);
+            foreach(var sr in searchRoots){
+                foreach(var f in Directory.EnumerateFiles(sr,"*.*",SearchOption.AllDirectories)){
+                    var ext=Path.GetExtension(f).ToLowerInvariant(); if(!exts.Contains(ext)) continue;
+                    var fn=Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+                    bool match=false; foreach(var k in keys){ if(string.IsNullOrEmpty(k)) continue; if(fn==k||fn.StartsWith(k+"_")||fn.Contains(k)) { match=true; break; } }
+                    if(!match) continue;
+                    variants.Items.Add(f);
+                    if(variants.Items.Count>500) break;
+                }
+                if(variants.Items.Count>500) break;
+            }
+            SetStatus("Variants: "+variants.Items.Count);
+        }catch(Exception ex){ Log("VAR ERR "+ex); SetStatus(ex.Message); }
+    }
+    void ApplyVariant(){
+        if(variants.SelectedItem==null || model==null) return;
+        var pth=variants.SelectedItem.ToString();
+        var ext=Path.GetExtension(pth).ToLowerInvariant();
+        try{
+            if(ext==".md3"||ext==".qcm1"||ext==".tpl"){ TryLoad(pth); return; }
+            if(ext==".skin"){ ApplySkinFile(pth); return; }
+            var texName=Path.GetFileNameWithoutExtension(pth);
+            var tex=LoadTexture(pth);
+            if(tex!=0){
+                bool matched=false;
+                foreach(var srf in model.Surfaces){
+                    var sn=(srf.Name??"").ToLowerInvariant();
+                    var tn=texName.ToLowerInvariant();
+                    if(sn.Length>0 && (tn.Contains(sn) || sn.Contains(tn) || tn.Contains(Path.GetFileNameWithoutExtension(sn)))){
+                        srf.TexId=tex; srf.TexName=texName; srf.NormalId=0; matched=true;
+                    }
+                }
+                if(!matched){ foreach(var srf in model.Surfaces){ srf.TexId=tex; srf.TexName=texName; srf.NormalId=0; } }
+                ResolveNormals();
+                FillDetails();
+                glHost.Invalidate(); SetStatus("Applied texture: "+pth + (matched?" (matched slots)":" (all surfaces)"));
+            }
+        }catch(Exception ex){ Log("APPLY ERR "+ex); SetStatus(ex.Message); }
+    }
+    void ApplySkinFile(string skinPath){
+        try{
+            var dir=Path.GetDirectoryName(skinPath);
+            var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var line in File.ReadAllLines(skinPath)){
+                var m=line; int c=m.IndexOf(','); if(c<0) continue; var k=m.Substring(0,c).Trim(); var v=m.Substring(c+1).Trim(); if(k.Length>0) map[k]=v;
+            }
+            foreach(var srf in model.Surfaces){
+                if(srf.Companion) continue;
+                string v=null; var key=srf.Name??""; var keyBase=Path.GetFileNameWithoutExtension(key.Replace('\\','/'));
+                if(!map.TryGetValue(key,out v)) map.TryGetValue(keyBase,out v);
+                if(v==null) continue;
+                var texName=Path.GetFileNameWithoutExtension(v.Replace('\\','/'));
+                uint id=TryLoadTexture(dir, texName, texName);
+                if(id!=0){ srf.TexId=id; srf.TexName=texName; srf.NormalId=0; }
+            }
+            ResolveNormals();
+            FillDetails();
+            glHost.Invalidate(); SetStatus("Applied skin: "+skinPath);
+        }catch(Exception ex){ Log("SKIN ERR "+ex); SetStatus(ex.Message); }
+    }
+    string ChampionToken(string modelName){
+        var n=(modelName??"").Trim(); if(n.Length==0) return "";
+        var low=n.ToLowerInvariant();
+        foreach(var pfx in new[]{"cc_","mm_","ch_"}){
+            if(low.StartsWith(pfx)){ var rest=n.Substring(pfx.Length); var parts=rest.Split('_'); return parts.Length>0?parts[0].ToLowerInvariant():""; }
+        }
+        return "";
+    }
+    void RefreshChampionSkins(string modelPath){
+        try{
+            if(skinsList==null) return;
+            skinsList.Items.Clear();
+            var baseName = model!=null ? (model.Name ?? Path.GetFileNameWithoutExtension(modelPath)) : Path.GetFileNameWithoutExtension(modelPath);
+            var token = ChampionToken(baseName);
+            bool isChampion = !string.IsNullOrEmpty(token) && (baseName.ToLowerInvariant().StartsWith("cc_") || baseName.ToLowerInvariant().StartsWith("mm_") || baseName.ToLowerInvariant().StartsWith("ch_"));
+            if(!isChampion){ RefreshWeaponSkins(modelPath); return; }
+            if(miSkinsMenu!=null) miSkinsMenu.Checked=true;
+            if(skinsPanel!=null) { skinsPanel.Visible=true; skinsPanel.BringToFront(); }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string> add = (v)=>{ if(string.IsNullOrEmpty(v)) return; if(seen.Add(v)) skinsList.Items.Add(v); };
+
+            // 1) sidecar / folder .skin files
+            var dir = Path.GetDirectoryName(modelPath);
+            if(!string.IsNullOrEmpty(dir) && Directory.Exists(dir)){
+                foreach(var f in Directory.GetFiles(dir, "*.skin").OrderBy(x=>x)){
+                    var fn=Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+                    if(fn.Contains(token) || fn.StartsWith(baseName.ToLowerInvariant())) add("[skin] " + f);
+                }
+            }
+
+            // 2) QC textures for this champion (ch_<token>_*)
+            var root = qcBox!=null ? qcBox.Text.Trim() : qcRoot;
+            var texRoots = new List<string>();
+            if(!string.IsNullOrEmpty(root)){
+                texRoots.Add(Path.Combine(root, "[textures]"));
+                texRoots.Add(Path.Combine(root, "textures"));
+            }
+            var skinKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var tr in texRoots){
+                if(!Directory.Exists(tr)) continue;
+                foreach(var f in Directory.EnumerateFiles(tr, "*.*", SearchOption.AllDirectories)){
+                    var ext=Path.GetExtension(f).ToLowerInvariant();
+                    if(ext!=".pct" && ext!=".png" && ext!=".jpg" && ext!=".tga" && ext!=".dds") continue;
+                    var fn=Path.GetFileNameWithoutExtension(f);
+                    var low=fn.ToLowerInvariant();
+                    if(!(low.StartsWith("ch_"+token+"_") || low.StartsWith("ch_"+token))) continue;
+                    // group by skin prefix like ch_anarki_01
+                    var m = System.Text.RegularExpressions.Regex.Match(low, @"^(ch_" + System.Text.RegularExpressions.Regex.Escape(token) + @"(?:_[a-z0-9]+)?)");
+                    if(m.Success) skinKeys.Add(m.Groups[1].Value);
+                    else skinKeys.Add(fn);
+                    if(skinKeys.Count>200) break;
+                }
+                if(skinKeys.Count>200) break;
+            }
+            foreach(var k in skinKeys.OrderBy(x=>x)) add("[tex] " + k);
+
+            // 3) common fallback
+            if(skinsList.Items.Count==0) add("(no skins found for " + token + ")");
+
+            Log("SKINS " + token + ": " + skinsList.Items.Count);
+        }catch(Exception ex){ Log("SKINS ERR "+ex.Message); }
+    }
+    float[] wColorA = new float[]{0.16f,0.45f,0.95f};
+    float[] wColorB = new float[]{0.95f,0.48f,0.16f};
+    string startupWeaponSkin=""; int startupColorPreset=-1; bool startupAutoFire=false;
+    string QcRootDir(){ var r = qcBox!=null ? qcBox.Text.Trim() : qcRoot; if(string.IsNullOrEmpty(r) || !Directory.Exists(r)) r = qcRoot; return r; }
+    bool QcHasTexture(string baseName){
+        try{
+            if(string.IsNullOrEmpty(baseName)) return false;
+            var root = QcRootDir(); if(string.IsNullOrEmpty(root) || !Directory.Exists(root)) return false;
+            var idx = GetTexIndex(root);
+            foreach(var ext in new[]{".pct",".png",".jpg",".jpeg",".tga",".dds"}){
+                string p; if(idx.TryGetValue(baseName+ext, out p)) return true;
+            }
+        }catch{}
+        return false;
+    }
+    string[] WeaponSkinFamilyPrefixes(string baseLower){
+        var list = new List<string>();
+        string b = baseLower;
+        // Gauntlet family (includes QC asset typos gaunlet/guantlet).
+        if(b.Contains("gauntlet") || b.Contains("gaunlet") || b.Contains("guantlet")){ list.Add("wpn_gauntlet"); list.Add("wpn_gaunlet"); list.Add("wpn_guantlet"); }
+        if(b.StartsWith("wpn_classic_shotgun")){ list.Add("wpn_classic_shotgun"); }
+        if(b.StartsWith("wpn_lightning_gun") || b.StartsWith("wpn_classic_lightning_gun") || b.StartsWith("wpn_q3_lightgun") || b.StartsWith("wpn_quake2_lightgun")){ list.Add("wpn_lightning_gun"); }
+        if(b.StartsWith("wpn_railgun") || b.StartsWith("wpn_classic_railgun") || b.StartsWith("wpn_classic_q4railgun")){ list.Add("wpn_railgun"); }
+        if(b.StartsWith("wpn_rocket_launcher") || b.StartsWith("wpn_classic_rocket_launcher") || b.StartsWith("wpn_q1_rocket_launcher") || b.StartsWith("wpn_q2_rocketlauncher")){ list.Add("wpn_rocket_launcher"); }
+        if(b.StartsWith("wpn_shotgun")){ list.Add("wpn_shotgun"); }
+        if(b.StartsWith("wpn_super_shotgun") || b.StartsWith("wpn_ssg_") || b.StartsWith("wpn_classic_super_shotgun") || b.StartsWith("wpn_supper_shotgun") || b.StartsWith("wpn_q4_supper_shotgun")){ list.Add("wpn_super_shotgun"); list.Add("wpn_supper_shotgun"); }
+        if(b.StartsWith("wpn_classic_q4_machinegun_01")){ list.Add("wpn_machinegun_04"); }
+        if(b.StartsWith("wpn_machinegun") || b.StartsWith("wpn_classic_machinegun") || b.StartsWith("wpn_q2_machinegun") || b.StartsWith("wpn_machine_gun_etqw") || b.StartsWith("wpn_machine_gun")){ list.Add("wpn_machinegun"); list.Add("wpn_mg_"); list.Add("wpn_machimegun"); }
+        if(b.StartsWith("wpn_qlive_heavymachinegun")){ list.Add("wpn_hmg_"); }
+        bool superNail = b.StartsWith("wpn_nailgun_super") || b.StartsWith("wpn_classic_super_nailgun") || b.StartsWith("wpn_super_nailgun_");
+        if(superNail){ list.Add("wpn_nailgun_super"); list.Add("wpn_super_nailgun"); list.Add("wpn_classic_super_nailgun"); }
+        if(!superNail && (b.StartsWith("wpn_nailgun") || b.StartsWith("wpn_classic_nailgun") || b.StartsWith("wpn_q3_arena_nailgun"))){ list.Add("wpn_nailgun"); }
+        if(b.StartsWith("wpn_tribolt") || b.StartsWith("wpn_super_tribolt") || b.StartsWith("wpn_q3_tribolt") || b.StartsWith("wpn_q4_tribolt")){ list.Add("wpn_tribolt"); list.Add("wpn_super_tribolt"); }
+        return list.ToArray();
+    }
+    void RefreshWeaponSkins(string modelPath){
+        try{
+            if(skinsList==null) return;
+            skinsList.Items.Clear();
+            if(model==null) return;
+            var baseNames = new List<string>();
+            var seenBase = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var srf in model.Surfaces){
+                if(srf.HitOnly) continue;
+                if(srf.Role=="fx_trail" || srf.Role=="fx_blood" || srf.Role=="fx_flash" || srf.Role=="chain_blade" || srf.Role=="chain_blood" || srf.Role=="blade_blood") continue;
+                var bn = Path.GetFileNameWithoutExtension((srf.OriginalTexName ?? "").Replace('\\','/')).Trim();
+                if(bn.Length==0) continue;
+                if(!bn.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) && System.Text.RegularExpressions.Regex.IsMatch(bn, @"(^|_)(trl_q_|effect|fx|sfx|energy_field|water_rings|rocket_glow|bloodfall|red$|lightning_|chain_|gauntlet_blood|gauntlet_knife)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                if(seenBase.Add(bn)) baseNames.Add(bn);
+            }
+            if(baseNames.Count==0){ if(miSkinsMenu!=null) miSkinsMenu.Checked=false; if(skinsPanel!=null) skinsPanel.Visible=false; return; }
+            var root = QcRootDir();
+            if(string.IsNullOrEmpty(root) || !Directory.Exists(root)){ if(miSkinsMenu!=null) miSkinsMenu.Checked=false; if(skinsPanel!=null) skinsPanel.Visible=false; return; }
+            var idx = GetTexIndex(root);
+            var texNames = new List<string>();
+            foreach(var kv in idx){
+                if(!kv.Key.EndsWith(".pct", StringComparison.OrdinalIgnoreCase)) continue;
+                var tn0 = Path.GetFileNameWithoutExtension(kv.Key);
+                if(System.Text.RegularExpressions.Regex.IsMatch(tn0, @"_(nm|spec|cc|em|emissive|g|hdetm|a|a_cc)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                texNames.Add(tn0);
+            }
+            var skinRe = new System.Text.RegularExpressions.Regex(@"^(.+?)(_skin_\d+|_s\d+(?:_[a-z]+)?|_(?:gold|carbonfiber|whitered|wood|krieger|digitalcamo)(?:_\d+)?|_proleague|_proleage)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var entries = new List<string>();
+            var seenEntry = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool hasCC = false;
+            foreach(var bn in baseNames){
+                var low = bn.ToLowerInvariant();
+                if(QcHasTexture(bn + "_a_cc") || QcHasTexture(bn + "_cc")) hasCC = true;
+                var fams = WeaponSkinFamilyPrefixes(low);
+                var cand = new List<string>();
+                foreach(var tn in texNames){
+                    var tl = tn.ToLowerInvariant();
+                    if(tl == low) continue;
+                    var m = skinRe.Match(tl);
+                    if(!m.Success) continue;
+                    bool ok = false;
+                    string stem = m.Groups[1].Value.ToLowerInvariant();
+                    // Same-base colour variant (base_skin_N, base_sN, base_gold, base_digitalcamo_01, base_whitered...).
+                    if(string.Equals(stem, low, StringComparison.OrdinalIgnoreCase)) ok = true;
+                    // Family colour variants (e.g. wpn_shotgun_gold for base wpn_shotgun_01, wpn_hmg_gold for wpn_qlive_heavymachinegun).
+                    if(!ok){
+                        foreach(var pf in fams){
+                            if(pf=="wpn_nailgun" && (tl.StartsWith("wpn_nailgun_super") || tl.StartsWith("wpn_nailgun_hyperblaster") || tl.StartsWith("wpn_nailgun_qc"))) continue;
+                            if(tl.StartsWith(pf)) { ok = true; break; }
+                        }
+                    }
+                    if(!ok) continue;
+                    string suffix = m.Groups[2].Value.TrimStart('_').ToLowerInvariant();
+                    string label = suffix.Replace("_", " ");
+                    string item = "[tex] " + label + " | " + tn + " | " + bn;
+                    if(seenEntry.Add(item)) cand.Add(item);
+                }
+                cand.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach(var it in cand) if(!entries.Contains(it)) entries.Add(it);
+            }
+            if(entries.Count==0 && !hasCC){ if(miSkinsMenu!=null) miSkinsMenu.Checked=false; if(skinsPanel!=null) skinsPanel.Visible=false; return; }
+            skinsList.Items.Add("[orig] Оригинал");
+            foreach(var e in entries.Take(80)) skinsList.Items.Add(e);
+            if(hasCC){
+                string[] presets = { "Синий / Оранжевый", "Красный / Белый", "Зелёный / Золото", "Фиолетовый / Серебро", "Голубой / Красный", "Чёрный / Золото" };
+                for(int i=0;i<presets.Length;i++) skinsList.Items.Add("[cc] " + i + " " + presets[i]);
+            }
+            if(miSkinsMenu!=null) miSkinsMenu.Checked=true;
+            if(skinsPanel!=null){ skinsPanel.Visible=true; skinsPanel.BringToFront(); }
+            Log("WEAPON SKINS " + model.Name + ": " + (skinsList.Items.Count-1) + " entries, cc=" + hasCC + ", bases=" + string.Join(",", baseNames));
+        }catch(Exception ex){ Log("WEAPON SKINS ERR "+ex.Message); }
+    }
+    void ApplyWeaponOriginal(){
+        if(model==null) return;
+        foreach(var srf in model.Surfaces){
+            srf.UseColor=false; srf.ColorMaskId=0; srf.ColorMaskName="";
+            if(!string.IsNullOrEmpty(srf.OriginalTexName)){ srf.TexName=srf.OriginalTexName; srf.TexId=srf.OriginalTexId; }
+        }
+        ResolveNormals(); FillDetails(); glHost.Invalidate(); SetStatus("Weapon skin: original");
+    }
+    void ApplyWeaponSkin(string skinName,string targetBase){
+        try{
+            if(model==null) return;
+            var root = QcRootDir();
+            int applied=0;
+            foreach(var srf in model.Surfaces){
+                if(!string.Equals(srf.OriginalTexName, targetBase, StringComparison.OrdinalIgnoreCase)) continue;
+                uint id=TryLoadTexture(root, skinName, skinName);
+                if(id!=0){ srf.TexId=id; srf.TexName=skinName; srf.UseColor=false; srf.ColorMaskId=0; srf.ColorMaskName=""; applied++; }
+            }
+            ResolveNormals(); FillDetails(); glHost.Invalidate();
+            SetStatus("Weapon skin: "+skinName+" ("+applied+" surfaces)"); Log("WPN SKIN "+skinName+" base="+targetBase+" applied="+applied);
+        }catch(Exception ex){ Log("WPN SKIN ERR "+ex.Message); }
+    }
+    void ApplyWeaponColor(int preset){
+        try{
+            if(model==null) return;
+            var palettes = new float[][]{
+                new[]{0.16f,0.45f,0.95f, 0.95f,0.48f,0.16f},
+                new[]{0.90f,0.12f,0.12f, 0.92f,0.92f,0.92f},
+                new[]{0.15f,0.75f,0.35f, 0.95f,0.78f,0.20f},
+                new[]{0.55f,0.25f,0.85f, 0.75f,0.78f,0.82f},
+                new[]{0.10f,0.75f,0.90f, 0.90f,0.20f,0.20f},
+                new[]{0.12f,0.12f,0.14f, 0.95f,0.78f,0.20f}
+            };
+            if(preset<0 || preset>=palettes.Length) return;
+            var p = palettes[preset];
+            wColorA = new[]{p[0],p[1],p[2]}; wColorB = new[]{p[3],p[4],p[5]};
+            var root = QcRootDir();
+            int masked=0, usedGray=0;
+            foreach(var srf in model.Surfaces){
+                string orig = srf.OriginalTexName ?? "";
+                bool isFx = srf.HitOnly || srf.Role=="fx_trail" || srf.Role=="fx_blood" || srf.Role=="fx_flash" || srf.Role=="chain_blade" || srf.Role=="chain_blood" || srf.Role=="blade_blood";
+                if(orig.Length==0 || isFx){ srf.UseColor=false; srf.ColorMaskId=0; continue; }
+                string maskName = null;
+                if(QcHasTexture(orig + "_a_cc")) maskName = orig + "_a_cc";
+                else if(QcHasTexture(orig + "_cc")) maskName = orig + "_cc";
+                if(maskName == null){
+                    srf.UseColor=false; srf.ColorMaskId=0; srf.ColorMaskName="";
+                    if(!string.Equals(srf.TexName, orig, StringComparison.OrdinalIgnoreCase)){ srf.TexName=orig; srf.TexId=srf.OriginalTexId; }
+                    continue;
+                }
+                uint maskId = TryLoadTexture(root, maskName, maskName);
+                if(maskId==0){ srf.UseColor=false; continue; }
+                if(QcHasTexture(orig + "_a")){
+                    uint aid = TryLoadTexture(root, orig + "_a", orig + "_a");
+                    if(aid!=0){ srf.TexId=aid; srf.TexName=orig + "_a"; usedGray++; }
+                    else { srf.TexId=srf.OriginalTexId; srf.TexName=orig; }
+                } else { srf.TexId=srf.OriginalTexId; srf.TexName=orig; }
+                srf.ColorMaskId=maskId; srf.ColorMaskName=maskName; srf.UseColor=true; masked++;
+            }
+            ResolveNormals(); FillDetails(); glHost.Invalidate();
+            SetStatus("Weapon color preset "+preset+": masked="+masked+" grayBase="+usedGray);
+            Log("WPN COLOR "+preset+" masked="+masked+" grayBase="+usedGray);
+        }catch(Exception ex){ Log("WPN COLOR ERR "+ex.Message); }
+    }
+    void ApplySelectedSkin(){
+        try{
+            if(skinsList==null || skinsList.SelectedItem==null || model==null) return;
+            var sel = skinsList.SelectedItem.ToString();
+            if(sel.StartsWith("(no skins")) return;
+            if(sel.StartsWith("[orig]")){ ApplyWeaponOriginal(); return; }
+            if(sel.StartsWith("[cc] ")){
+                var parts = sel.Substring(5).Trim().Split(' ');
+                int pi; if(parts.Length>0 && int.TryParse(parts[0], out pi)) ApplyWeaponColor(pi);
+                return;
+            }
+            if(sel.StartsWith("[skin] ")){
+                var pth = sel.Substring(7).Trim();
+                if(File.Exists(pth)) { ApplySkinFile(pth); FillDetails(); SetStatus("Skin applied: "+pth); }
+                return;
+            }
+            if(sel.StartsWith("[tex] ")){
+                var rest = sel.Substring(6).Trim();
+                if(rest.Contains(" | ")){
+                    var wp = rest.Split(new[]{" | "}, StringSplitOptions.None);
+                    if(wp.Length>=3){ ApplyWeaponSkin(wp[1], wp[2]); return; }
+                }
+                var skinPrefix = rest;
+                // Full rebuild for QC TPL champions (uses server/lib/qc-models.js via tpl-to-qcm1.mjs --skin)
+                var src = currentModelPath;
+                if(!string.IsNullOrEmpty(src) && File.Exists(src)){
+                    var ext = Path.GetExtension(src).ToLowerInvariant();
+                    if(ext == ".tpl" || ext == ".qcm1"){
+                        currentSkin = skinPrefix;
+                        SetStatus("Rebuilding with skin: " + skinPrefix + "...");
+                        TryLoad(src);
+                        SetStatus("Skin rebuilt: " + skinPrefix);
+                        return;
+                    }
+                }
+                ApplyChampionTextureSkin(skinPrefix);
+                return;
+            }
+        }catch(Exception ex){ Log("APPLY SKIN ERR "+ex.Message); SetStatus(ex.Message); }
+    }
+    void ApplyChampionTextureSkin(string skinPrefix){
+        // Try to remap current surface textures by replacing ch_<token>_<old> prefix with selected one.
+        if(model==null) return;
+        var root = qcBox!=null ? qcBox.Text.Trim() : qcRoot;
+        var dir = currentDir;
+        int applied=0;
+        foreach(var srf in model.Surfaces){
+            if(srf.Companion) continue;
+            var baseName = (srf.TexName ?? Path.GetFileNameWithoutExtension(srf.Name ?? "") ?? "").Trim();
+            if(baseName.Length==0) continue;
+            var low = baseName.ToLowerInvariant();
+            // replace leading ch_<token>_<digits/variant> with selected prefix
+            var repl = System.Text.RegularExpressions.Regex.Replace(low, @"^(ch_[a-z0-9]+_[a-z0-9]+)", skinPrefix.ToLowerInvariant());
+            if(repl == low) repl = skinPrefix.ToLowerInvariant() + "_" + low;
+            var candidates = new []{ repl, skinPrefix.ToLowerInvariant(), low };
+            uint id=0; string used="";
+            foreach(var c in candidates){ if(string.IsNullOrEmpty(c)) continue; id = TryLoadTexture(string.IsNullOrEmpty(dir)?"":dir, c, c); if(id!=0){ used=c; break; } }
+            if(id!=0){ srf.TexId=id; srf.TexName=used; srf.NormalId=0; applied++; }
+        }
+        ResolveNormals(); FillDetails(); glHost.Invalidate();
+        SetStatus("Skin textures applied: "+skinPrefix+" ("+applied+" surfaces)");
+        Log("SKIN TEX "+skinPrefix+" applied="+applied);
+    }
+    void ToggleSelectedSurface(){
+        if(model==null || selectedSurface<0 || selectedSurface>=model.Surfaces.Count) { SetStatus("No selected surface"); return; }
+        model.Surfaces[selectedSurface].Visible = !model.Surfaces[selectedSurface].Visible;
+        FillDetails(); glHost.Invalidate(); SetStatus("Toggled surface #"+selectedSurface);
+    }
+    string FindScript(string fileName){
+        var candidates = new []{
+            Path.Combine(exeDir, "app", "scripts", fileName),
+            Path.Combine(exeDir, "scripts", fileName),
+            Path.Combine(exeDir, "..", "..", "scripts", fileName),
+            Path.Combine(@"D:\prj\qlive\scripts", fileName)
+        };
+        foreach(var c in candidates){ try{ var full=Path.GetFullPath(c); if(File.Exists(full)) return full; }catch{} }
+        return null;
+    }
+    void ShowBatchQlDialog(){
+        try{
+            var dlg=new Form{Text="Batch convert QC -> Quake Live MD3", Width=720, Height=380, StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, BackColor=Color.FromArgb(30,34,40), ForeColor=Color.Gainsboro};
+            string proj=FindProjectRoot();
+            dlg.Controls.Add(new Label{Text="Библиотека QCM1 (папка или .zip архив):", Left=12, Top=10, Width=660, ForeColor=Color.Gainsboro});
+            var txtLib=new TextBox{Left=12, Top=30, Width=560, Text=Path.Combine(proj,"dist","weapon-archives","qc-rebuild-qcm1-md3","qcm1")};
+            var btnLib=new Button{Text="Папка...", Left=580, Top=28, Width=110, Height=24};
+            btnLib.Click+=(s,e)=>{ using(var f=new FolderBrowserDialog()){ if(Directory.Exists(txtLib.Text)) f.SelectedPath=txtLib.Text; if(f.ShowDialog(dlg)==DialogResult.OK) txtLib.Text=f.SelectedPath; } };
+            var btnZip=new Button{Text="Архив...", Left=580, Top=56, Width=110, Height=24};
+            btnZip.Click+=(s,e)=>{ using(var f=new OpenFileDialog()){ f.Filter="QCM1 library|*.zip;*.pk3|All files|*.*"; if(f.ShowDialog(dlg)==DialogResult.OK) txtLib.Text=f.FileName; } };
+            dlg.Controls.Add(new Label{Text="Куда сохранить пак MD3 + textures + report.json:", Left=12, Top=72, Width=660, ForeColor=Color.Gainsboro});
+            var txtOut=new TextBox{Left=12, Top=92, Width=560, Text=Path.Combine(proj,"dist","weapon-archives","ql-md3-pack")};
+            var btnOut=new Button{Text="Папка...", Left=580, Top=90, Width=110, Height=24};
+            btnOut.Click+=(s,e)=>{ using(var f=new FolderBrowserDialog()){ if(Directory.Exists(txtOut.Text)) f.SelectedPath=txtOut.Text; if(f.ShowDialog(dlg)==DialogResult.OK) txtOut.Text=f.SelectedPath; } };
+            dlg.Controls.Add(new Label{Text="Точность / размер:", Left=12, Top=130, Width=210, ForeColor=Color.Gainsboro});
+            var cbQuality=new ComboBox{Left=12, Top=150, Width=205, DropDownStyle=ComboBoxStyle.DropDownList}; cbQuality.Items.AddRange(new object[]{"high — максимум качества","medium — баланс","low — минимальный размер"}); cbQuality.SelectedIndex=0;
+            dlg.Controls.Add(new Label{Text="Объединение деталей:", Left=230, Top=130, Width=250, ForeColor=Color.Gainsboro});
+            var cbMerge=new ComboBox{Left=230, Top=150, Width=255, DropDownStyle=ComboBoxStyle.DropDownList}; cbMerge.Items.AddRange(new object[]{"smart — атлас + свечение отдельно","texture — по текстурам","none — все детали отдельно"}); cbMerge.SelectedIndex=0;
+            dlg.Controls.Add(new Label{Text="Что конвертировать:", Left=500, Top=130, Width=200, ForeColor=Color.Gainsboro});
+            var cbScope=new ComboBox{Left=500, Top=150, Width=190, DropDownStyle=ComboBoxStyle.DropDownList}; cbScope.Items.AddRange(new object[]{"all — оружие + чемпионы","weapons — только _tp","players — только чемпионы"}); cbScope.SelectedIndex=0;
+            var chkChamps=new CheckBox{Text="Добавить 17 чемпионов из TPL (генерирует QCM1)", Left=12, Top=190, Width=620, Checked=true, ForeColor=Color.Gainsboro};
+            var chkDropFx=new CheckBox{Text="Убирать внешние FX/молнии (energy/portal/beam/trails — только внутри оружия)", Left=12, Top=210, Width=680, Checked=true, ForeColor=Color.Gainsboro};
+            var lblStatus=new Label{Text="Третье лицо: оружие *_tp (без частей), чемпионы cc_* (без рук).", Left=12, Top=238, Width=680, Height=36, ForeColor=Color.LightGreen};
+            cbScope.SelectedIndexChanged+=(s,e)=>{ if(cbScope.SelectedIndex==1){ chkChamps.Checked=false; chkChamps.Enabled=false; } else if(cbScope.SelectedIndex==2){ chkChamps.Checked=true; chkChamps.Enabled=false; } else chkChamps.Enabled=true; };
+            var btnRun=new Button{Text="Конвертировать", Left=430, Top=285, Width=140, Height=30};
+            var btnClose=new Button{Text="Закрыть", Left=580, Top=285, Width=100, Height=30, DialogResult=DialogResult.Cancel};
+            btnRun.Click+=(s,e)=>{
+                try{
+                    string lib=txtLib.Text.Trim(), outDir=txtOut.Text.Trim();
+                    if(!File.Exists(lib) && !Directory.Exists(lib)){ MessageBox.Show("Библиотека не найдена: "+lib,"Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Warning); return; }
+                    if(string.IsNullOrEmpty(outDir)){ MessageBox.Show("Укажите папку вывода","Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Warning); return; }
+                    string script=FindScript("qc-to-ql-md3.mjs"); if(script==null){ MessageBox.Show("scripts/qc-to-ql-md3.mjs не найден","Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Error); return; }
+                    string node="node"; string nodeExe=Path.Combine(exeDir,"app","node","node.exe"); if(File.Exists(nodeExe)) node=nodeExe;
+                    string quality=cbQuality.SelectedIndex==0?"high":cbQuality.SelectedIndex==1?"medium":"low";
+                    string merge=cbMerge.SelectedIndex==0?"smart":cbMerge.SelectedIndex==1?"texture":"none";
+                    string scope=cbScope.SelectedIndex==0?"all":cbScope.SelectedIndex==1?"weapons":"players";
+                    string a="\""+script+"\" --lib \""+lib+"\" --out \""+outDir+"\" --quality "+quality+" --merge "+merge+" --scope "+scope+(chkChamps.Checked?" --include-champions":"")+(chkDropFx.Checked?"":" --keep-fx");
+                    btnRun.Enabled=false; btnClose.Enabled=false; lblStatus.Text="Конвертация... это может занять несколько минут"; Application.DoEvents();
+                    var psi=new ProcessStartInfo(node,a); psi.WorkingDirectory=proj; psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+                    var p=Process.Start(psi); var soT=p.StandardOutput.ReadToEndAsync(); var seT=p.StandardError.ReadToEndAsync(); p.WaitForExit();
+                    string so=soT.Result, se=seT.Result;
+                    Log("BATCH QL CMD "+a); Log("BATCH QL OUT "+so.Trim()); if(!string.IsNullOrEmpty(se)) Log("BATCH QL ERR "+se.Trim());
+                    if(p.ExitCode==0){ SetStatus("QL MD3 pack: "+so.Trim()); lblStatus.Text="Готово: "+outDir; MessageBox.Show("Готово!\n"+outDir+"\n\n"+so.Trim(),"Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                    else { lblStatus.Text="Ошибка конвертации"; MessageBox.Show("Ошибка ("+p.ExitCode+")\n"+se+"\n"+so,"Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Error); }
+                }catch(Exception ex){ Log("BATCH QL ERR "+ex.Message); MessageBox.Show(ex.Message,"Batch QL MD3",MessageBoxButtons.OK,MessageBoxIcon.Error); }
+                finally { btnRun.Enabled=true; btnClose.Enabled=true; }
+            };
+            dlg.Controls.AddRange(new Control[]{txtLib,btnLib,btnZip,txtOut,btnOut,cbQuality,cbMerge,cbScope,chkChamps,chkDropFx,lblStatus,btnRun,btnClose});
+            dlg.AcceptButton=btnRun; dlg.CancelButton=btnClose;
+            dlg.ShowDialog(this);
+        }catch(Exception ex){ Log("BATCH QL DIALOG ERR "+ex.Message); }
+    }
+    void BatchExport(){
+        try{
+            if(string.IsNullOrEmpty(currentDir) || !Directory.Exists(currentDir)){ SetStatus("No folder selected"); return; }
+            var outBase = Path.Combine(exeDir, "exports_batch"); Directory.CreateDirectory(outBase);
+            var node = "node"; var nodeExe = Path.Combine(exeDir, "app", "node", "node.exe"); if(File.Exists(nodeExe)) node = nodeExe;
+            var script = FindScript("save-qcm1-as-ql.mjs");
+            if(script==null) { SetStatus("Script not found: save-qcm1-as-ql.mjs"); return; }
+            int ok=0,fail=0;
+            foreach(var it in files.Items){
+                var t=it.ToString(); if(t.StartsWith("[DIR] ")) continue;
+                var src = Path.IsPathRooted(t)?t:Path.Combine(currentDir,t);
+                if(!File.Exists(src)) continue;
+                var name = Path.GetFileNameWithoutExtension(src);
+                var psi = new ProcessStartInfo(node, "\""+script+"\" \""+src+"\" --name \""+name+"\" --out \""+outBase+"\"");
+                psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+                var p=Process.Start(psi); p.WaitForExit();
+                if(p.ExitCode==0) ok++; else fail++;
+            }
+            SetStatus("Batch export done. ok="+ok+" fail="+fail+" out="+outBase);
+        }catch(Exception ex){ Log("BATCH ERR "+ex); SetStatus(ex.Message); }
+    }
+    void ExportCurrent(string kind){
+        try{
+            if(model==null){ SetStatus("No model"); return; }
+            var src = (files.SelectedItem!=null) ? (Path.IsPathRooted(files.SelectedItem.ToString())?files.SelectedItem.ToString():Path.Combine(currentDir, files.SelectedItem.ToString())) : model.Path;
+            if(string.IsNullOrEmpty(src) || !File.Exists(src)){ SetStatus("Select source model file"); return; }
+            var outBase = Path.Combine(exeDir, "exports"); Directory.CreateDirectory(outBase);
+            var name = model.Name;
+            var node = "node"; var nodeExe = Path.Combine(exeDir, "app", "node", "node.exe"); if(File.Exists(nodeExe)) node = nodeExe;
+            var scriptName = kind=="qcm1" ? "save-qcm1.mjs" : (kind=="obj" ? "qcm1-to-obj.mjs" : "save-qcm1-as-ql.mjs");
+            var script = FindScript(scriptName);
+            if(script==null) { SetStatus("Script not found: "+scriptName); return; }
+            string cliArgs;
+            if(kind=="obj"){
+                var srcForObj = src;
+                if(srcForObj.EndsWith(".tpl", StringComparison.OrdinalIgnoreCase)) srcForObj = ConvertTplToQcm1(srcForObj);
+                cliArgs = "\""+script+"\" \""+srcForObj+"\" --out \""+Path.Combine(outBase, name + ".obj")+"\"";
+            } else {
+                cliArgs = "\""+script+"\" \""+src+"\" --name \""+name+"\" --out \""+outBase+"\"";
+            }
+            var psi = new ProcessStartInfo(node, cliArgs);
+            psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+            var p=Process.Start(psi); var so=p.StandardOutput.ReadToEnd(); var se=p.StandardError.ReadToEnd(); p.WaitForExit();
+            if(p.ExitCode!=0){ Log("EXPORT ERR "+se+" "+so); SetStatus("Export error"); MessageBox.Show(se+"\n"+so); return; }
+            SetStatus("Exported: "+so.Trim());
+        }catch(Exception ex){ Log("EXPORT ERR "+ex); SetStatus(ex.Message); }
+    }
+    void TryLoad(string path){ try {
+        if(!string.Equals(currentModelPath, path, StringComparison.OrdinalIgnoreCase)) currentSkin = "";
+        currentModelPath = path;
+        model = LoadModel(path);
+        dist = 11.5f; yaw=35f; pitch=20f; panX=0f; panY=0f;
+        if(startupDist>0f) dist=startupDist;
+        if(!float.IsNaN(startupYaw)) yaw=startupYaw;
+        if(!float.IsNaN(startupPitch)) pitch=startupPitch;
+        SetupProjection();
+        AutoApplySkinsAndMaterials(path);
+        InitWeaponFire(model);
+        InitAnim();
+        FillDetails();
+        RefreshChampionSkins(path);
+        RefreshAccessories();
+        try{
+            if(!string.IsNullOrEmpty(startupWeaponSkin) && skinsList!=null){
+                foreach(var it in skinsList.Items){ var s=it.ToString(); if(s.Contains(" | " + startupWeaponSkin + " | ")){ skinsList.SelectedItem=it; ApplySelectedSkin(); break; } }
+            }
+            if(startupColorPreset>=0 && skinsList!=null){
+                foreach(var it in skinsList.Items){ var s=it.ToString(); if(s.StartsWith("[cc] " + startupColorPreset + " ")){ skinsList.SelectedItem=it; ApplySelectedSkin(); break; } }
+            }
+        }catch{}
+        autoFire = startupAutoFire && wProfile!=null && wProfile.Kind!="melee";
+        if(autoFire){ nextFire=DateTime.MinValue; if(btnAnimPlay!=null) btnAnimPlay.Text="Pause"; FireWeapon(); }
+        if(champAnim){ if(!champRestPose && champClip!=null){ animPlaying=true; if(btnAnimPlay!=null) btnAnimPlay.Text="Pause"; } else { animPlaying=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play"; } }
+        else { animPlaying = model!=null && model.FrameCount>1; if(btnAnimPlay!=null && !autoFire) btnAnimPlay.Text = animPlaying?"Pause":"Play"; }
+        animLast = DateTime.UtcNow;
+        UpdateAnimLabel();
+        glHost.Invalidate();
+        SetStatus("Loaded: "+Path.GetFileName(path)+" | surfaces="+model.Surfaces.Count+" | tris="+model.Surfaces.Sum(sr=>sr.Tris.Count)+" | frames="+model.FrameCount);
+        try{
+            string ru; string canon=CanonicalWeapon(model.Name, out ru);
+            bool isTp=System.Text.RegularExpressions.Regex.IsMatch(model.Name??"", @"_tp$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string view = isTp ? "world/third-person" : "first-person";
+            Log("CANONICAL "+model.Name+" -> "+canon+" / "+ru+" ["+view+"]");
+            if(model.Name.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase)) model.DisplayTag = canon+" / "+ru+" ["+view+"]";
+        }catch{}
+    } catch(Exception ex){ Log("ERR "+ex); MessageBox.Show(ex.Message, "Load error"); SetStatus("Error: "+ex.Message); } }
+
+    void AutoApplySkinsAndMaterials(string modelPath){
+        try{
+            if(model==null) return;
+            var dir = Path.GetDirectoryName(modelPath);
+            var baseName = Path.GetFileNameWithoutExtension(modelPath);
+            // 1) sidecar .skin with same name
+            var skinSame = Path.Combine(dir, baseName + ".skin");
+            if(File.Exists(skinSame)) { ApplySkinFile(skinSame); Log("AUTO skin "+skinSame); return; }
+            // 2) any .skin in folder that matches model base prefix
+            try{
+                var skins = Directory.GetFiles(dir, "*.skin");
+                var best = skins.FirstOrDefault(x=>string.Equals(Path.GetFileNameWithoutExtension(x), baseName, StringComparison.OrdinalIgnoreCase))
+                        ?? skins.FirstOrDefault(x=>Path.GetFileNameWithoutExtension(x).StartsWith(baseName, StringComparison.OrdinalIgnoreCase))
+                        ?? (skins.Length==1 ? skins[0] : null);
+                if(best!=null){ ApplySkinFile(best); Log("AUTO skin "+best); return; }
+            }catch{}
+            // 3) manifest/meta json next to model
+            try{
+                foreach(var mf in new[]{ Path.Combine(dir, baseName+".manifest.json"), Path.Combine(dir, baseName+".meta.json"), Path.Combine(dir, baseName+".json"), Path.Combine(dir, "manifest.json") }){
+                    if(!File.Exists(mf)) continue;
+                    ApplyManifestTextures(mf, dir);
+                    Log("AUTO manifest "+mf);
+                    ResolveNormals();
+                    return;
+                }
+            }catch{}
+            // 4) second pass: resolve missing textures using surface material/texture names
+            foreach(var srf in model.Surfaces){
+                if(srf.TexId != 0) continue;
+                var candidates = new List<string>();
+                if(!string.IsNullOrEmpty(srf.TexName)) candidates.Add(srf.TexName);
+                if(!string.IsNullOrEmpty(srf.Name)) candidates.Add(srf.Name);
+                foreach(var c in candidates){
+                    uint id = TryLoadTexture(dir, c, c);
+                    if(id!=0){ srf.TexId=id; break; }
+                }
+            }
+            ResolveNormals();
+        }catch(Exception ex){ Log("AUTO SKIN ERR "+ex.Message); }
+    }
+
+    void ApplyManifestTextures(string manifestPath, string modelDir){
+        try{
+            var txt = File.ReadAllText(manifestPath);
+            // simple heuristic parse: look for "material"/"texture"/"shader" values
+            var pairs = new List<KeyValuePair<string,string>>();
+            var keys = new[]{"name","surface","slot","material","texture","shader"};
+            foreach(var key in keys){
+                var needle = "\"" + key + "\"";
+                int pos=0;
+                while((pos = txt.IndexOf(needle, pos, StringComparison.OrdinalIgnoreCase)) >= 0){
+                    int colon = txt.IndexOf(':', pos+needle.Length); if(colon<0) break;
+                    int q1 = txt.IndexOf('"', colon+1); if(q1<0) break;
+                    int q2 = txt.IndexOf('"', q1+1); if(q2<0) break;
+                    var val = txt.Substring(q1+1, q2-q1-1);
+                    pairs.Add(new KeyValuePair<string,string>(key.ToLowerInvariant(), val));
+                    pos = q2+1;
+                }
+            }
+            var texVals = pairs.Where(p=>p.Key=="texture"||p.Key=="shader").Select(p=>p.Value).Distinct().ToList();
+            if(texVals.Count>0 && model.Surfaces.Count>0){
+                for(int i=0;i<model.Surfaces.Count && i<texVals.Count;i++){
+                    if(model.Surfaces[i].TexId==0) model.Surfaces[i].TexId = TryLoadTexture(modelDir, texVals[i], texVals[i]);
+                }
+            }
+        }catch(Exception ex){ Log("MANIFEST ERR "+ex.Message); }
+    }
+    void ApplyTextureByName(string surfaceOrMaterial, string texName, string modelDir){
+        if(model==null) return;
+        foreach(var srf in model.Surfaces){
+            if(string.Equals(srf.Name, surfaceOrMaterial, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(srf.TexName, surfaceOrMaterial, StringComparison.OrdinalIgnoreCase) ||
+               srf.Name.IndexOf(surfaceOrMaterial, StringComparison.OrdinalIgnoreCase)>=0){
+                uint id = TryLoadTexture(modelDir, texName, texName);
+                if(id!=0) srf.TexId = id;
+            }
+        }
+    }
+    void FillDetails(){
+        fillingDetails=true;
+        details.Items.Clear();
+        if(model==null){ fillingDetails=false; return; }
+        for(int i=0;i<model.Surfaces.Count;i++){
+            var srf=model.Surfaces[i];
+            string label = "#"+i+" "+srf.Name+" ("+srf.Tris.Count+" tris)"+(string.IsNullOrEmpty(srf.TexName)?"":" tex="+srf.TexName)+(srf.NormalId!=0?" +nm":"");
+            details.Items.Add(label, srf.Visible);
+        }
+        // summary in status/title
+        try { info.Text = model.Name + " | " + model.Surfaces.Count + " surfaces | " + model.Surfaces.Sum(s=>s.Tris.Count) + " tris | frames=" + model.FrameCount; } catch {}
+        fillingDetails=false;
+    }
+    Model LoadModel(string path){
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        string loadPath = path;
+        if(ext==".tpl"){
+            loadPath = ConvertTplToQcm1(path);
+            ext = ".qcm1";
+        }
+        Model m = ext==".qcm1" ? LoadQcm1(loadPath) : LoadMd3(loadPath);
+        m.Name = Path.GetFileNameWithoutExtension(path); m.Path = path;
+        lastFxRemoved=0;
+        if(System.Text.RegularExpressions.Regex.IsMatch(m.Name??"","^wpn_",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
+            // Non-weapon junk sprites only; FX/liquid containment is classified after textures
+            // resolve (ClassifyWeaponFx from ResolveNormals) so MD3 skins are considered too.
+            m.Surfaces.RemoveAll(delegate(Surface s){
+                string t=(((s.TexName??"")+"/"+(s.Name??"")).ToLowerInvariant());
+                return t.Contains("planet_dark")||t.Contains("pickup_object_01")||t.Contains("ropot")||t.Contains("target_lightninggun_icon");
+            });
+        }
+        m.CalcBounds();
+        var dir = Path.GetDirectoryName(path);
+        foreach(var s in m.Surfaces) {
+            if(string.IsNullOrEmpty(s.OriginalTexName)) s.OriginalTexName = s.TexName;
+            s.TexId = TryLoadTexture(dir, s.TexName, s.Name);
+            s.OriginalTexId = s.TexId;
+            if(IsHairSurfaceName((s.Name??"")+" "+(s.TexName??"")+" "+(s.OriginalTexName??""))) s.IsHair=true;
+        }
+        model = m;
+        hasBloodBlade=false; int animSurf=0, hitSurf=0;
+        foreach(var s in m.Surfaces){ if(s.Role=="blade_blood") hasBloodBlade=true; if(!string.IsNullOrEmpty(s.AnimType)) animSurf++; if(s.HitOnly) hitSurf++; }
+        if(animSurf>0 || hitSurf>0) Log("GAUNTLET FX animSurfaces="+animSurf+" hitOnly="+hitSurf+" bloodBlade="+hasBloodBlade);
+        foreach(var s in m.Surfaces) if(System.Text.RegularExpressions.Regex.IsMatch((s.Name??"")+"/"+(s.TexName??""), "hoverboard", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) s.Hoverboard=true;
+        ComputeModelHairSway(m,false);
+        ResolveNormals();
+        AttachCompanionIfAny(m);
+        return m;
+    }
+    static bool IsHairSurfaceName(string s){
+        if(string.IsNullOrEmpty(s)) return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(s, @"(^|[^a-z])hair([^a-z]|$)|(^|[^a-z])(fur|beard|mustache|eyelash|eyebrow|fuzz)([^a-z]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+    void ComputeHairSwaySurface(Surface s, float px, float py, float pz){
+        if(s==null || !s.IsHair) return;
+        int n=s.Verts.Count; if(n<=0){ s.HairSway=null; return; }
+        var ds=new float[n]; float mn=1e9f, mx=-1e9f;
+        for(int i=0;i<n;i++){
+            float x,y,z;
+            if(s.RestFlat!=null && i*3+2<s.RestFlat.Length){ x=s.RestFlat[i*3]; y=s.RestFlat[i*3+1]; z=s.RestFlat[i*3+2]; }
+            else { var v=s.Verts[i]; x=v[0]; y=v[1]; z=v[2]; }
+            float d=(float)Math.Sqrt((x-px)*(x-px)+(y-py)*(y-py)+(z-pz)*(z-pz));
+            ds[i]=d; if(d<mn)mn=d; if(d>mx)mx=d;
+        }
+        float range=Math.Max(0.04f, mx-mn);
+        var sw=new float[n];
+        for(int i=0;i<n;i++){ float k=(ds[i]-mn)/range; if(k<0f)k=0f; if(k>1f)k=1f; sw[i]=(float)Math.Pow(k,1.35); }
+        s.HairSway=sw;
+    }
+    float[] HeadBindPivot(Model m){
+        if(m!=null && m.Rig!=null && m.Rig.World!=null && m.Rig.Names!=null){
+            int hi=FindRigBone(m.Rig,new[]{"HEAD","phy_bone","NECK"});
+            if(hi>=0 && hi<m.Rig.World.Length && m.Rig.World[hi]!=null){ var w=m.Rig.World[hi]; return new[]{w[3],w[7],w[11]}; }
+        }
+        if(m!=null){ float[] hb=UnionBox(m,"head|hair"); if(hb!=null) return new[]{(hb[0]+hb[3])*0.5f,(hb[1]+hb[4])*0.5f,(hb[2]+hb[5])*0.5f}; }
+        return new[]{0f,1.6f,0f};
+    }
+    void ComputeModelHairSway(Model m, bool onlyMissing){
+        if(m==null) return;
+        var p=HeadBindPivot(m);
+        foreach(var s in m.Surfaces){ if(s==null || !s.IsHair) continue; if(onlyMissing && s.HairSway!=null && s.HairSway.Length==s.Verts.Count) continue; ComputeHairSwaySurface(s,p[0],p[1],p[2]); }
+    }
+    static string CompanionModelFor(string modelName, string skin){
+        string n=(modelName??"").Trim().ToLowerInvariant();
+        if(n.EndsWith(".tpl", StringComparison.Ordinal)) n=n.Substring(0,n.Length-4);
+        if(n=="cc_engineer" || n=="mm_engineer") return "cc_engineer_turret";
+        if(n=="cc_strogg_infiltrator" || n=="mm_strogg_infiltrator"){
+            string s=(skin??"").ToLowerInvariant();
+            if(s.Contains("angelic")) return "cc_drone_angelic";
+            if(s.Contains("lore")) return "cc_drone_lore";
+            return "cc_drone";
+        }
+        return null;
+    }
+    string FindCompanionTpl(string compName){
+        var roots=new List<string>();
+        string root=QcRootDir(); if(!string.IsNullOrEmpty(root)) roots.Add(root);
+        if(!string.IsNullOrEmpty(currentDir)) roots.Add(currentDir);
+        if(model!=null && !string.IsNullOrEmpty(model.Path)){ try{ roots.Add(Path.GetDirectoryName(model.Path)); }catch{} }
+        foreach(var r in roots){
+            if(string.IsNullOrEmpty(r)) continue;
+            foreach(var p in new[]{ Path.Combine(r,"[tpl]",compName+".tpl"), Path.Combine(r,compName+".tpl") }){
+                try{ if(File.Exists(p)) return p; }catch{}
+            }
+        }
+        if(!string.IsNullOrEmpty(root) && Directory.Exists(root)){
+            try{ var hit=Directory.EnumerateFiles(root, compName+".tpl", SearchOption.AllDirectories).FirstOrDefault(); if(hit!=null) return hit; }catch{}
+        }
+        return null;
+    }
+    Model LoadCompanionModel(string compName, string tplPath){
+        string qcm=ConvertTplToQcm1(tplPath, false);
+        var cm=LoadQcm1(qcm);
+        cm.Name=compName; cm.Path=tplPath;
+        string dir=Path.GetDirectoryName(tplPath);
+        foreach(var s in cm.Surfaces){
+            s.Companion=true; s.Role="body"; s.HitOnly=false; s.AnimType="";
+            if(string.IsNullOrEmpty(s.OriginalTexName)) s.OriginalTexName=s.TexName;
+            s.TexId=TryLoadTexture(dir, s.TexName, s.Name);
+            s.OriginalTexId=s.TexId;
+        }
+        cm.CalcBounds();
+        return cm;
+    }
+    void AttachCompanionIfAny(Model m){
+        if(m==null) return;
+        try{
+            string compName=CompanionModelFor(m.Name, currentSkin);
+            if(string.IsNullOrEmpty(compName)) return;
+            string tpl=FindCompanionTpl(compName);
+            if(string.IsNullOrEmpty(tpl)){ Log("COMPANION missing tpl "+compName); return; }
+            var cm=LoadCompanionModel(compName, tpl);
+            bool drone=compName.StartsWith("cc_drone", StringComparison.OrdinalIgnoreCase);
+            float cs=drone?0.58f:0.78f;
+            float mcz=(m.MinZ+m.MaxZ)*0.5f;
+            float ccz=(cm.MinZ+cm.MaxZ)*0.5f;
+            float dx=drone ? (m.MaxX + 0.12f - cs*cm.MinX) : (m.MaxX + 0.18f - cs*cm.MinX);
+            float dy=drone ? (1.05f - cs*cm.MinY) : (-cs*cm.MinY);
+            float dz=mcz - cs*ccz;
+            var ci=System.Globalization.CultureInfo.InvariantCulture;
+            int added=0;
+            foreach(var s in cm.Surfaces){
+                for(int i=0;i<s.Verts.Count;i++){ var v=s.Verts[i]; s.Verts[i]=new[]{ v[0]*cs+dx, v[1]*cs+dy, v[2]*cs+dz }; }
+                s.Companion=true; s.Visible=showCompanion;
+                m.Surfaces.Add(s); added++;
+            }
+            m.CalcBounds();
+            Log("COMPANION "+m.Name+" <- "+compName+" surfaces="+added+" scale="+cs.ToString("0.##",ci)+" offset="+dx.ToString("0.##",ci)+","+dy.ToString("0.##",ci)+","+dz.ToString("0.##",ci));
+        }catch(Exception ex){ Log("COMPANION ERR "+ex.Message); }
+    }
+    void UpdateCompanionVisibility(){
+        if(model==null) return;
+        foreach(var s in model.Surfaces) if(s.Companion) s.Visible=showCompanion;
+        FillDetails(); glHost.Invalidate();
+    }
+    static string HeroKey(string modelName){
+        string n=(modelName??"").Trim().ToLowerInvariant();
+        if(n.EndsWith(".tpl", StringComparison.Ordinal)) n=n.Substring(0,n.Length-4);
+        if(n.StartsWith("cc_", StringComparison.Ordinal)) n=n.Substring(3);
+        else if(n.StartsWith("mm_", StringComparison.Ordinal)) n=n.Substring(3);
+        return n;
+    }
+    string FindQcTpl(string name){
+        string root=QcRootDir(); if(string.IsNullOrEmpty(root)) return null;
+        foreach(var p in new[]{ Path.Combine(root,"[tpl]",name+".tpl"), Path.Combine(root,name+".tpl") }){
+            try{ if(File.Exists(p)) return p; }catch{}
+        }
+        return null;
+    }
+    static string AccessorySlot(string item, string rawSlot){
+        string n=(item??"").ToLowerInvariant(); string s=(rawSlot??"").ToLowerInvariant();
+        if(n.StartsWith("vi_anarki_skate", StringComparison.Ordinal)) return "board";
+        if(s=="head") return "head";
+        if(s=="hand") return "hand";
+        if(s=="back" || n.Contains("belt") || n.Contains("tutu")) return "back";
+        return "";
+    }
+    void GrowBox(ref float[] b, float x, float y, float z){
+        if(b==null) b=new[]{x,y,z,x,y,z};
+        else { if(x<b[0])b[0]=x; if(y<b[1])b[1]=y; if(z<b[2])b[2]=z; if(x>b[3])b[3]=x; if(y>b[4])b[4]=y; if(z>b[5])b[5]=z; }
+    }
+    float[] UnionBox(Model m, string pattern){
+        float[] b=null;
+        foreach(var s in m.Surfaces){
+            if(s==null || s.Companion || s.Accessory) continue;
+            string nm=s.Name??""; if(!System.Text.RegularExpressions.Regex.IsMatch(nm, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+            if(s.RestFlat!=null){ int n=s.RestFlat.Length/3; for(int i=0;i<n;i++) GrowBox(ref b, s.RestFlat[i*3], s.RestFlat[i*3+1], s.RestFlat[i*3+2]); }
+            else foreach(var v in s.Verts) GrowBox(ref b, v[0], v[1], v[2]);
+        }
+        return b;
+    }
+    float[] BaseBox(Model m){
+        float[] b=null;
+        foreach(var s in m.Surfaces){
+            if(s==null || s.Companion || s.Accessory) continue;
+            if(s.RestFlat!=null){ int n=s.RestFlat.Length/3; for(int i=0;i<n;i++) GrowBox(ref b, s.RestFlat[i*3], s.RestFlat[i*3+1], s.RestFlat[i*3+2]); }
+            else foreach(var v in s.Verts) GrowBox(ref b, v[0], v[1], v[2]);
+        }
+        return b;
+    }
+    float[] HoverboardBox(Model m){
+        float[] b=null;
+        foreach(var s in m.Surfaces){
+            if(s==null || s.Accessory || !s.Hoverboard) continue;
+            if(s.RestFlat!=null){ int n=s.RestFlat.Length/3; for(int i=0;i<n;i++) GrowBox(ref b, s.RestFlat[i*3], s.RestFlat[i*3+1], s.RestFlat[i*3+2]); }
+            else foreach(var v in s.Verts) GrowBox(ref b, v[0], v[1], v[2]);
+        }
+        return b;
+    }
+    int FindRigBone(ChampRig rig, params string[] names){
+        if(rig==null || rig.Names==null) return -1;
+        foreach(var nm in names){
+            for(int i=0;i<rig.N && i<rig.Names.Length;i++) if(string.Equals(rig.Names[i], nm, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+    void RefreshAccessories(){
+        if(accessoriesPanel==null || accessoriesList==null) return;
+        fillingAccessories=true;
+        accessoriesList.Items.Clear(); accessoryDefs.Clear(); activeAccessorySlot.Clear(); activeAccessorySurfaces.Clear();
+        string hero=model!=null?HeroKey(model.Name):"";
+        int added=0;
+        try{
+            string tsv=Path.Combine(FindProjectRoot(),"reports","CUSTOM_ITEM_SCALE_AUDIT.tsv");
+            if(!string.IsNullOrEmpty(hero) && File.Exists(tsv)){
+                foreach(var line in File.ReadAllLines(tsv)){
+                    if(string.IsNullOrEmpty(line)) continue;
+                    var c=line.Split('\t'); if(c.Length<10 || c[0]=="hero") continue;
+                    if(!string.Equals(c[0],hero,StringComparison.OrdinalIgnoreCase)) continue;
+                    string item=c[1]; string slot=AccessorySlot(item,c[2]); if(slot=="") continue;
+                    if(string.IsNullOrEmpty(FindQcTpl(item))) continue;
+                    float itemMax=0f, finalMax=0f;
+                    float.TryParse(c[6], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out itemMax);
+                    float.TryParse(c[9], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out finalMax);
+                    float sc=(itemMax>0.0001f && finalMax>0.0001f)? finalMax/itemMax : 1f;
+                    if(sc<0.005f) sc=0.005f; if(sc>20f) sc=20f;
+                    accessoryDefs.Add(new AccessoryDef{Item=item,Slot=slot,Scale=sc});
+                    accessoriesList.Items.Add("["+slot+"] "+item,false); added++;
+                }
+            }
+            if(string.Equals(hero,"anarki",StringComparison.OrdinalIgnoreCase) && model!=null){
+                string curBoard=DetectHoverboardSkin(model);
+                foreach(var bs in new[]{"ch_anarki_01","ch_anarki_04","ch_anarki_05"}){
+                    string full=bs+"_hoverboard";
+                    accessoryDefs.Add(new AccessoryDef{Item=full,Slot="boardskin",Scale=1f,Kind="boardskin"});
+                    accessoriesList.Items.Add("[board-skin] "+bs,false);
+                    if(curBoard!=null && curBoard.StartsWith(bs,StringComparison.OrdinalIgnoreCase)) accessoriesList.SetItemChecked(accessoriesList.Items.Count-1,true);
+                    added++;
+                }
+            }
+        }catch(Exception ex){ Log("ACC LIST ERR "+ex.Message); }
+        fillingAccessories=false;
+        bool any=accessoryDefs.Count>0;
+        accessoriesPanel.Visible=any; if(any) accessoriesPanel.BringToFront();
+        if(miAccessoriesMenu!=null) miAccessoriesMenu.Checked=any;
+        Log("ACCESSORIES "+(string.IsNullOrEmpty(hero)?"-":hero)+" items="+added);
+    }
+    bool LookupAccessoryDef(string item, out AccessoryDef def){
+        def=null; string hero=model!=null?HeroKey(model.Name):"";
+        if(string.IsNullOrEmpty(hero) || string.IsNullOrEmpty(item)) return false;
+        if(string.Equals(hero,"anarki",StringComparison.OrdinalIgnoreCase) && System.Text.RegularExpressions.Regex.IsMatch(item,"^ch_anarki_(01|04|05)_hoverboard$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
+            def=new AccessoryDef{Item=item,Slot="boardskin",Scale=1f,Kind="boardskin"}; return true;
+        }
+        try{
+            string tsv=Path.Combine(FindProjectRoot(),"reports","CUSTOM_ITEM_SCALE_AUDIT.tsv");
+            if(!File.Exists(tsv)) return false;
+            foreach(var line in File.ReadAllLines(tsv)){
+                if(string.IsNullOrEmpty(line)) continue;
+                var c=line.Split('\t'); if(c.Length<10 || c[0]=="hero") continue;
+                if(!string.Equals(c[0],hero,StringComparison.OrdinalIgnoreCase) || !string.Equals(c[1],item,StringComparison.OrdinalIgnoreCase)) continue;
+                string slot=AccessorySlot(c[1],c[2]); if(slot=="") return false;
+                float itemMax=0f, finalMax=0f;
+                float.TryParse(c[6], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out itemMax);
+                float.TryParse(c[9], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out finalMax);
+                float sc=(itemMax>0.0001f && finalMax>0.0001f)? finalMax/itemMax : 1f;
+                if(sc<0.005f) sc=0.005f; if(sc>20f) sc=20f;
+                def=new AccessoryDef{Item=item,Slot=slot,Scale=sc};
+                return true;
+            }
+        }catch(Exception ex){ Log("ACC LOOKUP ERR "+ex.Message); }
+        return false;
+    }
+    string DetectHoverboardSkin(Model m){
+        if(m==null) return null;
+        foreach(var s in m.Surfaces){
+            if(s==null || s.Accessory || !s.Hoverboard) continue;
+            var mt=System.Text.RegularExpressions.Regex.Match(s.TexName??"", "(ch_anarki_\\d+)_hoverboard", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if(mt.Success) return mt.Groups[1].Value.ToLowerInvariant();
+        }
+        return null;
+    }
+    string ActiveBoardSkinTexture(){
+        if(accessoriesList==null) return null;
+        for(int i=0;i<accessoryDefs.Count && i<accessoriesList.Items.Count;i++){
+            if(accessoryDefs[i].Kind=="boardskin" && accessoriesList.GetItemChecked(i)) return accessoryDefs[i].Item;
+        }
+        return null;
+    }
+    void ApplyHoverboardSkin(string texFull){
+        if(model==null || string.IsNullOrEmpty(texFull)) return;
+        string dir=QcRootDir(); int applied=0;
+        foreach(var s in model.Surfaces){
+            bool builtin=s.Hoverboard && !s.Accessory;
+            bool ext=s.Accessory && System.Text.RegularExpressions.Regex.IsMatch(s.OriginalTexName??s.TexName??"", "hoverboard", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if(!builtin && !ext) continue;
+            s.TexName=texFull;
+            s.TexId=TryLoadTexture(dir, texFull, texFull);
+            s.NormalId=0; s.SpecId=0; s.EmissiveId=0;
+            applied++;
+        }
+        if(applied>0){ ResolveNormals(); Log("BOARD SKIN "+texFull+" surfaces="+applied); }
+    }
+    void RemoveAccessory(string item){
+        if(model==null || string.IsNullOrEmpty(item)) return;
+        List<Surface> list;
+        if(activeAccessorySurfaces.TryGetValue(item, out list)){
+            foreach(var s in list) model.Surfaces.Remove(s);
+            activeAccessorySurfaces.Remove(item);
+        }
+        var slots=new List<string>(); foreach(var kv in activeAccessorySlot) if(string.Equals(kv.Value,item,StringComparison.OrdinalIgnoreCase)) slots.Add(kv.Key);
+        foreach(var k in slots) activeAccessorySlot.Remove(k);
+        bool boardActive=false; foreach(var kv in activeAccessorySlot) if(kv.Key=="board") boardActive=true;
+        if(!boardActive) foreach(var s in model.Surfaces) if(s.Hoverboard && !s.Accessory) s.Visible=true;
+        if(champAnim && champClip!=null && champLastPos>=0) ApplyChampFrame((float)champLastPos);
+    }
+    void AttachAccessory(AccessoryDef def){
+        if(model==null || model.Rig==null || def==null) return;
+        string tpl=FindQcTpl(def.Item); if(string.IsNullOrEmpty(tpl)){ Log("ACC missing tpl "+def.Item); return; }
+        string qcm=ConvertTplToQcm1(tpl,false);
+        var im=LoadQcm1(qcm);
+        float[] ib=null;
+        foreach(var s in im.Surfaces) foreach(var v in s.Verts){
+            if(ib==null) ib=new[]{v[0],v[1],v[2],v[0],v[1],v[2]};
+            else { if(v[0]<ib[0])ib[0]=v[0]; if(v[1]<ib[1])ib[1]=v[1]; if(v[2]<ib[2])ib[2]=v[2]; if(v[0]>ib[3])ib[3]=v[0]; if(v[1]>ib[4])ib[4]=v[1]; if(v[2]>ib[5])ib[5]=v[2]; }
+        }
+        if(ib==null) return;
+        float icx=(ib[0]+ib[3])*0.5f, icy=(ib[1]+ib[4])*0.5f, icz=(ib[2]+ib[5])*0.5f;
+        float ih=ib[4]-ib[1], id=ib[5]-ib[2];
+        string il=def.Item.ToLowerInvariant();
+        string anchor="back"; string[] bones;
+        if(def.Slot=="head"){ anchor="head"; bones=new[]{"HEAD","phy_bone","NECK"}; }
+        else if(def.Slot=="hand"){
+            bool left=System.Text.RegularExpressions.Regex.IsMatch(il,"shield|sword|knife|chainsaw");
+            anchor=left?"handL":"handR"; bones=left?new[]{"HANDL","forearm_L","ARM2L"}:new[]{"HANDR","forearm_R","ARM2R"};
+        } else if(def.Slot=="board"){ anchor="board"; bones=new[]{"board","ROOT","CENTRE"}; }
+        else if(il.Contains("belt") || il.Contains("tutu")){ anchor="centre"; bones=new[]{"CENTRE","BACKdown","ROOT"}; }
+        else if(il.Contains("chandelier")){ anchor="back"; bones=new[]{"BACKmiddle","BACKup","CHEST"}; }
+        else { anchor="back"; bones=new[]{"BACKup","BACKmiddle","CHEST"}; }
+        int bone=FindRigBone(model.Rig,bones); if(bone<0) bone=0;
+        string boneName=(model.Rig.Names!=null && bone<model.Rig.Names.Length)?model.Rig.Names[bone]:bones[0];
+        float cs=def.Scale;
+        float[] baseBox=BaseBox(model);
+        float[] torso=UnionBox(model,"torso|body|chest"); if(torso==null) torso=baseBox;
+        float[] head=UnionBox(model,"head|hair|helm|face|mask"); if(head==null) head=baseBox;
+        float[] legs=UnionBox(model,"leg"); if(legs==null) legs=baseBox;
+        if(torso==null || head==null || legs==null) return;
+        float tx,ty,tz;
+        if(anchor=="head"){
+            float hh=Math.Max(0.01f,head[4]-head[1]), hd=Math.Max(0.01f,head[5]-head[2]);
+            tx=(head[0]+head[3])*0.5f; ty=(head[1]+head[4])*0.5f; tz=(head[2]+head[5])*0.5f;
+            if(System.Text.RegularExpressions.Regex.IsMatch(il,"mask|visor|digitalface|rebreather|catmask|dollface")){ tz+=hd*0.22f; ty+=hh*0.02f; }
+            else ty=head[4]-hh*0.05f;
+        } else if(anchor=="handL" || anchor=="handR"){
+            var w=model.Rig.World[bone]; tx=w[3]; ty=w[7]; tz=w[11];
+        } else if(anchor=="board"){
+            float[] hb=HoverboardBox(model);
+            if(hb!=null){ tx=(hb[0]+hb[3])*0.5f; ty=(hb[1]+hb[4])*0.5f; tz=(hb[2]+hb[5])*0.5f; }
+            else { tx=(legs[0]+legs[3])*0.5f; ty=legs[1]-ih*cs*0.5f; tz=(legs[2]+legs[5])*0.5f; }
+        } else if(anchor=="centre"){
+            float th=Math.Max(0.01f,torso[4]-torso[1]);
+            tx=(torso[0]+torso[3])*0.5f; ty=torso[1]+0.25f*th; tz=(torso[2]+torso[5])*0.5f;
+        } else {
+            float td=Math.Max(0.01f,torso[5]-torso[2]);
+            tx=(torso[0]+torso[3])*0.5f; ty=(torso[1]+torso[4])*0.5f; tz=torso[2]-0.05f*td-id*cs*0.15f;
+        }
+        float dx=tx-cs*icx, dy=ty-cs*icy, dz=tz-cs*icz;
+        string dir=Path.GetDirectoryName(tpl);
+        var added=new List<Surface>();
+        var hp=HeadBindPivot(model);
+        foreach(var s in im.Surfaces){
+            int nv=s.Verts.Count;
+            s.RestFlat=new float[nv*3]; s.VBone=new byte[nv*4]; s.VWeight=new byte[nv*4];
+            for(int i=0;i<nv;i++){
+                var v=s.Verts[i]; float px=v[0]*cs+dx, py=v[1]*cs+dy, pz=v[2]*cs+dz;
+                s.Verts[i]=new[]{px,py,pz};
+                s.RestFlat[i*3]=px; s.RestFlat[i*3+1]=py; s.RestFlat[i*3+2]=pz;
+                s.VBone[i*4]=(byte)Math.Max(0,Math.Min(255,bone)); s.VWeight[i*4]=255;
+            }
+            s.Accessory=true; s.Companion=false; s.Role="body"; s.HitOnly=false; s.AnimType=""; s.Visible=true;
+            if(string.IsNullOrEmpty(s.OriginalTexName)) s.OriginalTexName=s.TexName;
+            s.TexId=TryLoadTexture(dir,s.TexName,s.Name); s.OriginalTexId=s.TexId;
+            s.ComputeNormals();
+            if(s.IsHair) ComputeHairSwaySurface(s,hp[0],hp[1],hp[2]);
+            model.Surfaces.Add(s); added.Add(s);
+        }
+        if(def.Slot=="board"){
+            foreach(var s in model.Surfaces) if(s.Hoverboard && !s.Accessory) s.Visible=false;
+            string bt=ActiveBoardSkinTexture(); if(!string.IsNullOrEmpty(bt)) ApplyHoverboardSkin(bt);
+        }
+        activeAccessorySurfaces[def.Item]=added; activeAccessorySlot[def.Slot]=def.Item;
+        if(champAnim && champClip!=null) ApplyChampFrame((float)(champLastPos>=0?champLastPos:0));
+        var ci=System.Globalization.CultureInfo.InvariantCulture;
+        Log("ACCESSORY "+def.Item+" slot="+def.Slot+" bone="+boneName+" scale="+cs.ToString("0.###",ci)+" target="+tx.ToString("0.##",ci)+","+ty.ToString("0.##",ci)+","+tz.ToString("0.##",ci)+" surfaces="+added.Count);
+    }
+    void ToggleAccessory(int idx, bool on){
+        if(model==null || idx<0 || idx>=accessoryDefs.Count) return;
+        var def=accessoryDefs[idx];
+        try{
+            if(def.Kind=="boardskin"){
+                if(!on) return;
+                for(int i=0;i<accessoryDefs.Count;i++){
+                    if(i==idx || accessoryDefs[i].Kind!="boardskin") continue;
+                    if(accessoriesList.GetItemChecked(i)){ fillingAccessories=true; accessoriesList.SetItemChecked(i,false); fillingAccessories=false; }
+                }
+                ApplyHoverboardSkin(def.Item);
+                FillDetails(); glHost.Invalidate();
+                return;
+            }
+            if(on){
+                string prev;
+                if(activeAccessorySlot.TryGetValue(def.Slot,out prev) && !string.Equals(prev,def.Item,StringComparison.OrdinalIgnoreCase)){
+                    RemoveAccessory(prev);
+                    for(int i=0;i<accessoryDefs.Count;i++) if(string.Equals(accessoryDefs[i].Item,prev,StringComparison.OrdinalIgnoreCase)){
+                        fillingAccessories=true; accessoriesList.SetItemChecked(i,false); fillingAccessories=false; break;
+                    }
+                }
+                if(!activeAccessorySurfaces.ContainsKey(def.Item)) AttachAccessory(def);
+            } else RemoveAccessory(def.Item);
+            model.CalcBounds();
+        }catch(Exception ex){ Log("ACC ERR "+def.Item+" "+ex.Message); }
+        FillDetails(); glHost.Invalidate();
+    }
+    static string SanitizeFileToken(string s){ if(string.IsNullOrEmpty(s)) return ""; foreach(var c in Path.GetInvalidFileNameChars()) s=s.Replace(c,'_'); return s; }
+    string ConvertTplToQcm1(string tplPath, bool applySkin = true){
+        var node = "node"; var nodeExe = Path.Combine(exeDir, "app", "node", "node.exe"); if(File.Exists(nodeExe)) node = nodeExe;
+        string script = null;
+        foreach(var c in new []{ Path.Combine(exeDir,"app","scripts","tpl-to-qcm1.mjs"), Path.Combine(exeDir,"scripts","tpl-to-qcm1.mjs"), Path.Combine(exeDir,"..","..","scripts","tpl-to-qcm1.mjs"), @"D:\prj\qlive\scripts\tpl-to-qcm1.mjs" }){ var full=Path.GetFullPath(c); if(File.Exists(full)){ script=full; break; } }
+        if(script==null) throw new Exception("tpl-to-qcm1.mjs not found");
+        var outDir = Path.Combine(Path.GetTempPath(), "modelviewer_native"); Directory.CreateDirectory(outDir);
+        string activeSkin = applySkin ? currentSkin : "";
+        var skinTag = string.IsNullOrEmpty(activeSkin) ? "" : ("__" + SanitizeFileToken(activeSkin));
+        var outPath = Path.Combine(outDir, Path.GetFileNameWithoutExtension(tplPath) + skinTag + ".qcm1");
+        var skinArg = string.IsNullOrEmpty(activeSkin) ? "" : (" --skin \""+activeSkin.Replace("\"","")+"\"");
+        var psi = new ProcessStartInfo(node, "\""+script+"\" \""+tplPath+"\" --out \""+outPath+"\"" + skinArg);
+        psi.WorkingDirectory = Path.GetDirectoryName(script) != null ? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(script), "..")) : exeDir;
+        psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+        var p=Process.Start(psi); var so=p.StandardOutput.ReadToEnd(); var se=p.StandardError.ReadToEnd(); p.WaitForExit();
+        if(p.ExitCode!=0) throw new Exception("TPL convert failed: "+se+" "+so);
+        return outPath;
+    }
+    static string CStr(byte[] b, int off, int max){ int e=off; while(e<off+max && e<b.Length && b[e]!=0) e++; return Encoding.ASCII.GetString(b,off,e-off); }
+    static int I32(byte[] b,int o){ return BitConverter.ToInt32(b,o); }
+    static uint U32(byte[] b,int o){ return BitConverter.ToUInt32(b,o); }
+    static short I16(byte[] b,int o){ return BitConverter.ToInt16(b,o); }
+    static float F32(byte[] b,int o){ return BitConverter.ToSingle(b,o); }
+    Model LoadMd3(string path){
+        var b=File.ReadAllBytes(path);
+        if(b.Length < 108) throw new Exception("MD3 too small");
+        if(Encoding.ASCII.GetString(b,0,4)!="IDP3") throw new Exception("Not MD3: " + Encoding.ASCII.GetString(b,0,4));
+        int version = I32(b,4);
+        int nFramesModel = I32(b,76); // MD3 header numFrames
+        int nSurfs=I32(b,84);
+        int ofsSurfs=I32(b,100);
+        Log("MD3 open " + path + " ver=" + version + " frames=" + nFramesModel + " surfs=" + nSurfs + " ofsSurfs=" + ofsSurfs + " size=" + b.Length);
+        var m=new Model();
+        int so=ofsSurfs;
+        for(int si=0; si<nSurfs; si++){
+            if(so+108 > b.Length) break;
+            var srf=new Surface();
+            srf.Name=CStr(b,so+4,64);
+            int nFrames=I32(b,so+72);
+            int nShaders=I32(b,so+76);
+            int nVerts=I32(b,so+80);
+            int nTris=I32(b,so+84);
+            int ofsTris=I32(b,so+88);
+            int ofsShaders=I32(b,so+92);
+            int ofsSt=I32(b,so+96);
+            int ofsXyz=I32(b,so+100);
+            int ofsEnd=I32(b,so+104);
+            if(nShaders>0 && ofsShaders>0) srf.TexName = CStr(b, so+ofsShaders, 64);
+
+            // load all frames
+            int frameCount = Math.Max(1, nFrames);
+            for(int f=0; f<frameCount; f++){
+                var frameVerts = new float[nVerts][];
+                for(int i=0;i<nVerts;i++){
+                    int vo = so + ofsXyz + (f*nVerts + i)*8;
+                    int st = so + ofsSt + i*8;
+                    if(vo+6 > b.Length){ frameVerts[i]=new float[]{0,0,0}; continue; }
+                    float x = I16(b,vo) / 64f;
+                    float y = I16(b,vo+2) / 64f;
+                    float z = I16(b,vo+4) / 64f;
+                    frameVerts[i]=new float[]{ x, y, z };
+                    if(f==0){
+                        if(st+8 <= b.Length) srf.UVs.Add(new[]{ F32(b,st), F32(b,st+4) });
+                        else srf.UVs.Add(new[]{0f,0f});
+                    }
+                }
+                srf.Frames.Add(frameVerts);
+            }
+            if(srf.Frames.Count>0) srf.Verts = new List<float[]>(srf.Frames[0]);
+
+            for(int i=0;i<nTris;i++){
+                int to = so + ofsTris + i*12;
+                if(to+12 > b.Length) break;
+                int a = I32(b,to);
+                int bb = I32(b,to+4);
+                int c = I32(b,to+8);
+                srf.Tris.Add(new[]{ a, bb, c });
+            }
+            // MD3 stores lat/long encoded normals; use them instead of recomputing flat normals.
+            bool hasStored=false;
+            if(nVerts>0 && ofsXyz>=0){
+                srf.Normals.Clear();
+                for(int i=0;i<nVerts;i++){
+                    int vo=so+ofsXyz+i*8;
+                    if(vo+8>b.Length){ srf.Normals.Add(new[]{0f,1f,0f}); continue; }
+                    int nv=((int)(byte)b[vo+6])|(((int)(byte)b[vo+7])<<8);
+                    float lat=(nv&0xff)*(float)(2.0*Math.PI/255.0);
+                    float lng=((nv>>8)&0xff)*(float)(2.0*Math.PI/255.0);
+                    float sl=(float)Math.Sin(lng);
+                    float nx=(float)(Math.Cos(lat)*sl), ny=(float)(Math.Sin(lat)*sl), nz=(float)Math.Cos(lng);
+                    if(nx*nx+ny*ny+nz*nz>0.01f) hasStored=true;
+                    srf.Normals.Add(new[]{nx,ny,nz});
+                }
+            }
+            if(!hasStored) srf.ComputeNormals();
+            Log("MD3 surf " + si + " name=" + srf.Name + " frames=" + srf.Frames.Count + " verts=" + nVerts + " tris=" + srf.Tris.Count + " tex=" + srf.TexName);
+            m.Surfaces.Add(srf);
+            if(ofsEnd <= 0) break;
+            so += ofsEnd;
+        }
+        m.FrameCount = m.Surfaces.Count>0 ? m.Surfaces.Max(s=>s.Frames.Count) : 1;
+        m.CurrentFrame = 0;
+        m.CalcBounds();
+        try{
+            int nTags=I32(b,80), ofsTags=I32(b,96);
+            if(nTags>0 && ofsTags>0){
+                for(int ti=0; ti<nTags; ti++){
+                    int o=ofsTags+ti*112; if(o+112>b.Length) break;
+                    string tn=CStr(b,o,64);
+                    var org=new float[]{ F32(b,o+64), F32(b,o+68), F32(b,o+72) };
+                    if(tn=="tag_flash") m.TagFlash=org;
+                    else if(tn=="tag_weapon") m.TagWeapon=org;
+                }
+                Log("MD3 tags flash="+(m.TagFlash!=null?"yes":"no")+" weapon="+(m.TagWeapon!=null?"yes":"no"));
+            }
+        }catch{}
+        Log("MD3 bounds " + m.MinX + "," + m.MinY + "," + m.MinZ + " -> " + m.MaxX + "," + m.MaxY + "," + m.MaxZ + " r=" + m.Radius() + " frames=" + m.FrameCount);
+        return m;
+    }
+    static float[] QMul(float[] a,float[] b){
+        return new[]{
+            a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
+            a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+            a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
+            a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]
+        };
+    }
+    static float[] MatTR(float[] q,float x,float y,float z){
+        float qx=q[0],qy=q[1],qz=q[2],qw=q[3];
+        float xx=qx*qx,yy=qy*qy,zz=qz*qz,xy=qx*qy,xz=qx*qz,yz=qy*qz,wx=qw*qx,wy=qw*qy,wz=qw*qz;
+        return new float[]{
+            1-2*(yy+zz), 2*(xy-wz), 2*(xz+wy), x,
+            2*(xy+wz), 1-2*(xx+zz), 2*(yz-wx), y,
+            2*(xz-wy), 2*(yz+wx), 1-2*(xx+yy), z,
+            0,0,0,1
+        };
+    }
+    static float[] MMul(float[] a,float[] b){
+        var o=new float[16];
+        for(int r=0;r<4;r++) for(int c=0;c<4;c++){
+            float s=0; for(int k=0;k<4;k++) s+=a[r*4+k]*b[k*4+c];
+            o[r*4+c]=s;
+        }
+        return o;
+    }
+    static float[] MRigidInv(float[] m){
+        var o=new float[16];
+        for(int r=0;r<3;r++) for(int c=0;c<3;c++) o[r*4+c]=m[c*4+r];
+        float tx=m[3],ty=m[7],tz=m[11];
+        o[3]=-(o[0]*tx+o[1]*ty+o[2]*tz);
+        o[7]=-(o[4]*tx+o[5]*ty+o[6]*tz);
+        o[11]=-(o[8]*tx+o[9]*ty+o[10]*tz);
+        o[15]=1f;
+        return o;
+    }
+    ChampRig BuildChampRig(string json){
+        try{
+            var root=MiniJson.AsDict(MiniJson.Parse(json)); if(root==null) return null;
+            var pL=MiniJson.AsList(root.ContainsKey("p")?root["p"]:null);
+            var tL=MiniJson.AsList(root.ContainsKey("t")?root["t"]:null);
+            var qL=MiniJson.AsList(root.ContainsKey("q")?root["q"]:null);
+            if(pL==null||tL==null||qL==null||pL.Count==0) return null;
+            var rig=new ChampRig(); rig.Token=MiniJson.StrVal(root,"token",""); rig.N=pL.Count;
+            var nmL=MiniJson.AsList(root.ContainsKey("names")?root["names"]:null);
+            if(nmL!=null){ rig.Names=new string[rig.N]; for(int i=0;i<rig.N && i<nmL.Count;i++) rig.Names[i]=Convert.ToString(nmL[i]); }
+            rig.Parent=new int[rig.N]; rig.Pos=new float[rig.N*3]; rig.BindQ=new float[rig.N*4]; rig.Skip=new bool[rig.N];
+            for(int i=0;i<rig.N;i++) rig.Parent[i]=Convert.ToInt32(pL[i]);
+            for(int i=0;i<rig.N*3 && i<tL.Count;i++) rig.Pos[i]=(float)Convert.ToDouble(tL[i]);
+            for(int i=0;i<rig.N*4 && i<qL.Count;i++) rig.BindQ[i]=(float)Convert.ToDouble(qL[i]);
+            var skL=MiniJson.AsList(root.ContainsKey("skip")?root["skip"]:null);
+            if(skL!=null) foreach(var v in skL){ int ix=Convert.ToInt32(v); if(ix>=0 && ix<rig.N) rig.Skip[ix]=true; }
+            return rig;
+        }catch(Exception ex){ Log("RIG PARSE ERR "+ex.Message); return null; }
+    }
+    void PrepareRigBind(ChampRig rig){
+        for(int i=0;i<rig.N;i++){
+            var q=new float[]{rig.BindQ[i*4],rig.BindQ[i*4+1],rig.BindQ[i*4+2],rig.BindQ[i*4+3]};
+            var local=MatTR(q,rig.Pos[i*3],rig.Pos[i*3+1],rig.Pos[i*3+2]);
+            int p=rig.Parent[i];
+            rig.World[i]=(p>=0 && p<rig.N && rig.World[p]!=null)?MMul(rig.World[p],local):local;
+        }
+        for(int i=0;i<rig.N;i++) rig.BindInv[i]=MRigidInv(rig.World[i]);
+    }
+    Model LoadQcm1(string path){
+        var b=File.ReadAllBytes(path); if(Encoding.ASCII.GetString(b,0,4)!="QCM1") throw new Exception("Not QCM1");
+        int metaLen=I32(b,4), indexCount=I32(b,8), vertexCount=I32(b,12);
+        string metaJson = Encoding.UTF8.GetString(b,16,metaLen);
+        float scale = ParseJsonFloat(metaJson, "scale", 1f/512f);
+        int off=16+metaLen;
+        var pos=new float[vertexCount*3];
+        for(int i=0;i<vertexCount*3;i++) pos[i]=BitConverter.ToInt16(b, off+i*2)*scale;
+        off += vertexCount*6;
+        var uv=new float[vertexCount*2];
+        for(int i=0;i<vertexCount;i++){ uv[i*2]=BitConverter.ToInt16(b,off+i*4)/32767f; uv[i*2+1]=1f-BitConverter.ToInt16(b,off+i*4+2)/32767f; }
+        off += vertexCount*4;
+        int maxIdx=(b.Length-off)/4; if(indexCount>maxIdx){ Log("QCM1 TRUNC indices "+(indexCount-maxIdx)+" "+path); indexCount=maxIdx; }
+        var indices=new int[indexCount]; for(int i=0;i<indexCount;i++) indices[i]=I32(b,off+i*4);
+        ChampRig rig=null; byte[] rigBones=null; byte[] rigWeights=null;
+        string rigJson=ExtractJsonObject(metaJson,"rig");
+        if(!string.IsNullOrEmpty(rigJson)){
+            rig=BuildChampRig(rigJson);
+            if(rig!=null){
+                int rigOff=off+indexCount*4;
+                if(metaJson.IndexOf("\"skin\"",StringComparison.Ordinal)>=0) rigOff+=vertexCount*8;
+                if(rigOff+vertexCount*8<=b.Length){
+                    rigBones=new byte[vertexCount*4]; Buffer.BlockCopy(b,rigOff,rigBones,0,vertexCount*4);
+                    rigWeights=new byte[vertexCount*4]; Buffer.BlockCopy(b,rigOff+vertexCount*4,rigWeights,0,vertexCount*4);
+                }
+                else { rig=null; }
+            }
+        }
+        if(rig!=null){ rig.World=new float[rig.N][]; rig.BindInv=new float[rig.N][]; PrepareRigBind(rig); }
+        var m=new Model();
+        m.Rig=rig;
+        var subs = ParseSubmeshes(metaJson);
+        if(subs.Count==0) subs.Add(new SubInfo{texture=m.Name,vOff=0,vCount=vertexCount,iOff=0,iCount=indexCount});
+        foreach(var sm in subs){
+            var srf=new Surface(); srf.Name=sm.texture; srf.TexName=string.IsNullOrEmpty(sm.albedo)?sm.texture:sm.albedo;
+            srf.IsHair=IsHairSurfaceName((srf.Name??"")+" "+(srf.TexName??""));
+            for(int i=0;i<sm.vCount;i++){ int src=sm.vOff+i; srf.Verts.Add(new[]{pos[src*3],pos[src*3+1],pos[src*3+2]}); srf.UVs.Add(new[]{uv[src*2],uv[src*2+1]}); }
+            if(rig!=null && rigBones!=null){
+                srf.RestFlat=new float[sm.vCount*3]; srf.VBone=new byte[sm.vCount*4]; srf.VWeight=new byte[sm.vCount*4];
+                for(int i=0;i<sm.vCount;i++){
+                    int src=sm.vOff+i;
+                    srf.RestFlat[i*3]=pos[src*3]; srf.RestFlat[i*3+1]=pos[src*3+1]; srf.RestFlat[i*3+2]=pos[src*3+2];
+                    for(int k=0;k<4;k++){
+                        srf.VBone[i*4+k]=(src>=0 && src*4+k<rigBones.Length)?rigBones[src*4+k]:(byte)0;
+                        srf.VWeight[i*4+k]=(src>=0 && src*4+k<rigWeights.Length)?rigWeights[src*4+k]:(byte)0;
+                    }
+                }
+            }
+            for(int i=0;i+2<sm.iCount;i+=3){ int a=indices[sm.iOff+i]-sm.vOff; int c=indices[sm.iOff+i+1]-sm.vOff; int d=indices[sm.iOff+i+2]-sm.vOff; if(a>=0&&c>=0&&d>=0&&a<sm.vCount&&c<sm.vCount&&d<sm.vCount) srf.Tris.Add(new[]{a,c,d}); }
+            srf.ComputeNormals();
+            // material map hints from QCM1 meta (per-surface, original names)
+            if(!string.IsNullOrEmpty(sm.normal)){ srf.NormalName = sm.normal; srf.MetaNormal = sm.normal; }
+            if(!string.IsNullOrEmpty(sm.spec)){ srf.SpecName = sm.spec; srf.MetaSpec = sm.spec; }
+            if(!string.IsNullOrEmpty(sm.emissive)){ srf.EmissiveName = sm.emissive; srf.MetaEmissive = sm.emissive; }
+            if(sm.tint!=null && sm.tint.Length>=3) srf.Tint = new float[]{ sm.tint[0], sm.tint[1], sm.tint[2], sm.tint.Length>3?sm.tint[3]:1f };
+            srf.UvTileU = sm.uvTileU>0f ? sm.uvTileU : 1f; srf.UvTileV = sm.uvTileV>0f ? sm.uvTileV : 1f;
+            if(sm.normalScale>0) srf.NormalScale = sm.normalScale;
+            if(sm.emissiveTint!=null && sm.emissiveTint.Length>=3) srf.EmissiveTint = new float[]{ sm.emissiveTint[0], sm.emissiveTint[1], sm.emissiveTint[2], sm.emissiveTint.Length>3?sm.emissiveTint[3]:1f };
+            srf.Role = sm.role; srf.HitOnly = sm.hitOnly;
+            srf.AnimType = sm.animType; srf.AnimAxis = sm.animAxis;
+            srf.AnimCx = sm.animCx; srf.AnimCy = sm.animCy; srf.AnimCz = sm.animCz;
+            srf.AnimSpeed = sm.animSpeed; srf.AnimAmp = sm.animAmp; srf.AnimPhase = sm.animPhase;
+            srf.AnimDu = sm.animDu; srf.AnimDv = sm.animDv;
+            srf.AnimAx = sm.animAx; srf.AnimAy = sm.animAy; srf.AnimAz = sm.animAz;
+            m.Surfaces.Add(srf);
+        }
+        try{
+            string fj = ExtractJsonObject(metaJson,"fire");
+            if(!string.IsNullOrEmpty(fj)){
+                int fa = ParseJsonInt(fj,"axis"); int fd = ParseJsonInt(fj,"dir");
+                var fm = ParseJsonFloatArray(fj,"muzzle");
+                if(fa>=0 && fa<3 && fm!=null && fm.Length>=3){ m.FireAxis=fa; m.FireDir=(fd>=0?1:-1); m.FireMuzzle=new float[]{fm[0],fm[1],fm[2]}; }
+            }
+        }catch{}
+        try{
+            string aj = ExtractAnimObject(metaJson);
+            if(!string.IsNullOrEmpty(aj)){
+                var ad = BuildAnimData(aj);
+                if(ad!=null){
+                    ad.Prepare();
+                    m.Anim = ad;
+                    for(int i=0;i<m.Surfaces.Count && i<ad.SubNodes.Length;i++) m.Surfaces[i].AnimNode = ad.SubNodes[i];
+                    Log("ANIM parsed clips="+ad.Clips.Count+" objs="+ad.Objs.Count+" nodes="+ad.Nodes.Count+" frames="+ad.Frames);
+                }
+            }
+        }catch(Exception ex){ Log("ANIM PARSE ERR "+ex.Message); }
+        return m;
+    }
+    static string ExtractAnimObject(string json){
+        try{
+            int pos=0;
+            while(true){
+                int i=json.IndexOf("\"anim\"", pos, StringComparison.Ordinal); if(i<0) return "";
+                int c=json.IndexOf(':', i+6); if(c<0) return "";
+                int p=SkipWs(json,c+1); if(p<json.Length && json[p]=='{'){ int depth=0; for(int x=p;x<json.Length;x++){ if(json[x]=='{') depth++; else if(json[x]=='}'){ depth--; if(depth==0) return json.Substring(p,x-p+1); } } return ""; }
+                pos=i+6;
+            }
+        }catch{ return ""; }
+    }
+    static AnimData BuildAnimData(string json){
+        var root = MiniJson.AsDict(MiniJson.Parse(json)); if(root==null) return null;
+        var ad = new AnimData();
+        ad.Frames = MiniJson.Int(root, "frames", 0);
+        ad.UnitScale = MiniJson.Num(root, "u", 1f);
+        var clips = MiniJson.AsList(root.ContainsKey("clips") ? root["clips"] : null);
+        if(clips!=null) foreach(var ci in clips){ var cd=MiniJson.AsDict(ci); if(cd==null) continue; var c=new AnimClip(); c.Name=MiniJson.StrVal(cd,"n",""); c.Start=MiniJson.Num(cd,"s",0); c.End=MiniJson.Num(cd,"e",0); c.Len=MiniJson.Num(cd,"l",0); c.Time=MiniJson.Num(cd,"t",0); if(!string.IsNullOrEmpty(c.Name)) ad.Clips.Add(c); }
+        var objs = MiniJson.AsList(root.ContainsKey("objs") ? root["objs"] : null);
+        if(objs!=null) foreach(var oi in objs){ var od=MiniJson.AsDict(oi); if(od==null) continue; var o=new AnimObject();
+            var t=MiniJson.Floats(od.ContainsKey("t")?od["t"]:null); if(t!=null && t.Length>=3) o.T=t;
+            var r=MiniJson.Floats(od.ContainsKey("r")?od["r"]:null); if(r!=null && r.Length>=4) o.R=r;
+            var s=MiniJson.Floats(od.ContainsKey("s")?od["s"]:null); if(s!=null && s.Length>=3) o.S=s;
+            o.PT=MiniJson.Floats(od.ContainsKey("pt")?od["pt"]:null); o.PR=MiniJson.Floats(od.ContainsKey("pr")?od["pr"]:null); o.PS=MiniJson.Floats(od.ContainsKey("ps")?od["ps"]:null);
+            o.V=MiniJson.Num(od,"v",1); o.PV=MiniJson.Floats(od.ContainsKey("pv")?od["pv"]:null);
+            ad.Objs.Add(o); }
+        var nodes = MiniJson.AsList(root.ContainsKey("nodes") ? root["nodes"] : null);
+        if(nodes!=null) foreach(var ni in nodes){ var nd=MiniJson.AsDict(ni); if(nd==null) continue; var n=new AnimNodeData(); n.Parent=MiniJson.Int(nd,"p",-1); n.Obj=MiniJson.Int(nd,"a",-1); var b=MiniJson.Floats(nd.ContainsKey("b")?nd["b"]:null); if(b!=null && b.Length>=16) n.Bind=b; ad.Nodes.Add(n); }
+        var subNodes = MiniJson.AsList(root.ContainsKey("subNodes") ? root["subNodes"] : null);
+        if(subNodes!=null){ var arr=new int[subNodes.Count]; for(int i=0;i<subNodes.Count;i++){ arr[i]=(subNodes[i] is double)?(int)Math.Round((double)subNodes[i]):-1; } ad.SubNodes=arr; }
+        if(ad.Clips.Count==0 || ad.Nodes.Count==0) return null;
+        return ad;
+    }
+    class SubInfo { public string texture=""; public int vOff,vCount,iOff,iCount; public string albedo=""; public string normal=""; public string spec=""; public string emissive=""; public float[] tint=null; public float normalScale=1f; public float[] emissiveTint=null;
+        public string role="body"; public bool hitOnly=false; public string animType="", animAxis=""; public float animCx=0, animCy=0, animCz=0, animSpeed=0, animAmp=0, animPhase=0, animDu=0, animDv=0, animAx=0, animAy=1, animAz=0; public float uvTileU=1f, uvTileV=1f; }
+    static bool ParseJsonBool(string json,string key,bool def=false){ try{ if(string.IsNullOrEmpty(json)) return def; var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return def; int c=json.IndexOf(':',i); if(c<0) return def; int p=SkipWs(json,c+1); if(p>=json.Length) return def; if(string.CompareOrdinal(json,p,"true",0,4)==0) return true; if(string.CompareOrdinal(json,p,"false",0,5)==0) return false; return def; }catch{ return def; } }
+    static int SkipWs(string s,int p){ while(p<s.Length && (s[p]==' '||s[p]=='\t'||s[p]=='\r'||s[p]=='\n')) p++; return p; }
+    static float ParseJsonFloat(string json,string key,float def){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return def; int c=json.IndexOf(':',i); if(c<0) return def; int p=SkipWs(json,c+1); int j=p; while(j<json.Length && " -+0123456789.eE".IndexOf(json[j])>=0) j++; float v; if(j>p && float.TryParse(json.Substring(p,j-p).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v; }catch{} return def; }
+    static string ExtractJsonObject(string json,string key){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return ""; int c=json.IndexOf(':',i); if(c<0) return ""; int p=json.IndexOf('{',c); if(p<0) return ""; int depth=0; for(int x=p;x<json.Length;x++){ if(json[x]=='{') depth++; else if(json[x]=='}'){ depth--; if(depth==0) return json.Substring(p,x-p+1); } } }catch{} return ""; }
+    static List<SubInfo> ParseSubmeshes(string json){ var list=new List<SubInfo>(); try{ int arr=json.IndexOf("\"submeshes\""); if(arr<0) return list; arr=json.IndexOf('[',arr); if(arr<0) return list; int depth=0; int end=arr; for(int i=arr;i<json.Length;i++){ if(json[i]=='[')depth++; if(json[i]==']'){depth--; if(depth==0){end=i; break;} } } string a=json.Substring(arr,end-arr+1); int pos=0; while(true){ int o=a.IndexOf('{',pos); if(o<0) break; int depthObj=0; int c=o; for(int i=o;i<a.Length;i++){ if(a[i]=='{') depthObj++; else if(a[i]=='}'){ depthObj--; if(depthObj==0){ c=i; break; } } } if(c<=o) break; string obj=a.Substring(o,c-o+1); var sm=new SubInfo(); sm.texture = ParseJsonString(obj,"texture"); if(string.IsNullOrEmpty(sm.texture)) sm.texture=ParseJsonString(obj,"material"); sm.vOff=ParseJsonInt(obj,"vOff"); sm.vCount=ParseJsonInt(obj,"vCount"); sm.iOff=ParseJsonInt(obj,"iOff"); sm.iCount=ParseJsonInt(obj,"iCount"); string maps = ExtractJsonObject(obj,"maps"); sm.albedo = ParseJsonString(maps,"albedo"); sm.normal = ParseJsonString(maps,"normal"); sm.spec = ParseJsonString(maps,"spec"); sm.emissive = ParseJsonString(maps,"emissive"); if(string.IsNullOrEmpty(sm.emissive)) sm.emissive = ParseJsonString(maps,"glow"); if(string.IsNullOrEmpty(sm.normal)) sm.normal = ParseJsonString(obj,"normal"); sm.tint = ParseJsonFloatArray(obj,"tint"); sm.normalScale = ParseJsonFloat(obj,"normalScale",1f); sm.emissiveTint = ParseJsonFloatArray(obj,"emissiveTint");
+            var utl=ParseJsonFloatArray(obj,"uvTiling"); if(utl!=null && utl.Length>=2){ sm.uvTileU=utl[0]; sm.uvTileV=utl[1]; }
+            sm.role = ParseJsonString(obj,"role"); if(string.IsNullOrEmpty(sm.role)) sm.role="body";
+            sm.hitOnly = ParseJsonBool(obj,"hitOnly",false);
+            string anim = ExtractJsonObject(obj,"anim");
+            if(!string.IsNullOrEmpty(anim)){
+                sm.animType = ParseJsonString(anim,"type"); sm.animAxis = ParseJsonString(anim,"axis");
+                sm.animCx = ParseJsonFloat(anim,"cx",0f); sm.animCy = ParseJsonFloat(anim,"cy",0f); sm.animCz = ParseJsonFloat(anim,"cz",0f);
+                sm.animSpeed = ParseJsonFloat(anim,"speed",0f); sm.animAmp = ParseJsonFloat(anim,"amp",0f);
+                sm.animPhase = ParseJsonFloat(anim,"phase",0f); sm.animDu = ParseJsonFloat(anim,"du",0f); sm.animDv = ParseJsonFloat(anim,"dv",0f);
+                float axv=ParseJsonFloat(anim,"ax",0f), ayv=ParseJsonFloat(anim,"ay",1f), azv=ParseJsonFloat(anim,"az",0f);
+                if(Math.Abs(axv)+Math.Abs(ayv)+Math.Abs(azv) > 1e-6f){ sm.animAx=axv; sm.animAy=ayv; sm.animAz=azv; }
+                else if(sm.animAxis=="x"){ sm.animAx=1f; sm.animAy=0f; sm.animAz=0f; }
+                else if(sm.animAxis=="z"){ sm.animAx=0f; sm.animAy=0f; sm.animAz=1f; }
+            }
+            list.Add(sm); pos=c+1; } }catch{} return list; }
+    static string ParseJsonString(string json,string key){ try{ if(string.IsNullOrEmpty(json)) return ""; var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return ""; int c=json.IndexOf(':',i); if(c<0) return ""; int p=SkipWs(json,c+1); if(p>=json.Length || json[p]!='"') return ""; p++; int j=json.IndexOf('"',p); if(j<0) return ""; return json.Substring(p,j-p);}catch{} return ""; }
+    static int ParseJsonInt(string json,string key){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return 0; int c=json.IndexOf(':',i); if(c<0) return 0; int p=SkipWs(json,c+1); int j=p; while(j<json.Length && " -+0123456789".IndexOf(json[j])>=0) j++; int v; if(j>p && int.TryParse(json.Substring(p,j-p).Trim(), out v)) return v;}catch{} return 0; }
+    static float[] ParseJsonFloatArray(string json,string key){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return null; int c=json.IndexOf(':',i); if(c<0) return null; int p=SkipWs(json,c+1); if(p>=json.Length || json[p]!='[') return null; int j=json.IndexOf(']',p); if(j<0) return null; var parts=json.Substring(p+1,j-p-1).Split(','); var list=new System.Collections.Generic.List<float>(); foreach(var prt in parts){ float v; if(float.TryParse(prt.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) list.Add(v); } if(list.Count>0) return list.ToArray(); }catch{} return null; }
+    string PctCacheDir(){ var d = Path.Combine(Path.GetTempPath(), "qlive-modelviewer", "pct-cache"); Directory.CreateDirectory(d); return d; }
+    string TryConvertPct(string pctPath){
+        try{
+            if(string.IsNullOrEmpty(pctPath) || !File.Exists(pctPath)) return null;
+            var cache = Path.Combine(PctCacheDir(), Path.GetFileNameWithoutExtension(pctPath) + "_" + Math.Abs(pctPath.ToLowerInvariant().GetHashCode()).ToString("x8") + "_v2.png");
+            if(File.Exists(cache) && new FileInfo(cache).Length > 64) return cache;
+            // find converter script
+            string[] scripts = {
+                Path.Combine(exeDir, "scripts", "pct-to-png.mjs"),
+                Path.Combine(exeDir, "..", "..", "..", "scripts", "pct-to-png.mjs"),
+                @"D:\prj\qlive\scripts\pct-to-png.mjs"
+            };
+            string script = null;
+            foreach(var sc in scripts){ var full = Path.GetFullPath(sc); if(File.Exists(full)){ script = full; break; } }
+            if(script == null){ Log("PCT no converter for "+pctPath); return null; }
+            var psi = new System.Diagnostics.ProcessStartInfo();
+            psi.FileName = "node";
+            psi.Arguments = "\"" + script.Replace("\\","/") + "\" \"" + pctPath.Replace("\\","/") + "\" \"" + cache.Replace("\\","/") + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            using(var pr = System.Diagnostics.Process.Start(psi)){
+                if(pr==null) return null;
+                pr.WaitForExit(15000);
+                var so = pr.StandardOutput.ReadToEnd();
+                var se = pr.StandardError.ReadToEnd();
+                if(pr.ExitCode == 0 && File.Exists(cache) && new FileInfo(cache).Length > 64){ Log("PCT OK "+pctPath+" -> "+cache); return cache; }
+                Log("PCT FAIL "+pctPath+" code="+pr.ExitCode+" so="+so.Trim()+" se="+se.Trim());
+            }
+        }catch(Exception ex){ Log("PCT ERR "+pctPath+" "+ex.Message); }
+        return null;
+    }
+    uint TryLoadTexture(string dir, string texName, string fallback, bool preferBase = true){
+        var key = (dir??"") + "|" + (texName??"") + "|" + (fallback??"") + "|" + preferBase;
+        uint hit; if(texLookupCache.TryGetValue(key, out hit)) return hit;
+        uint res = TryLoadTextureCore(dir, texName, fallback, preferBase);
+        texLookupCache[key] = res;
+        return res;
+    }
+    uint TryLoadTextureCore(string dir, string texName, string fallback, bool preferBase = true){
+        var names = new List<string>();
+        string baseName = Path.GetFileNameWithoutExtension((texName??"").Replace('\\','/'));
+        string fb = Path.GetFileNameWithoutExtension((fallback??"").Replace('\\','/'));
+        if(!string.IsNullOrEmpty(baseName)) names.Add(baseName);
+        if(!string.IsNullOrEmpty(fb) && fb!=baseName) names.Add(fb);
+        // also try without common prefixes
+        foreach(var n in names.ToArray()){
+            var nn=n;
+            if(nn.StartsWith("textures/")) { var x=Path.GetFileNameWithoutExtension(nn); if(!names.Contains(x)) names.Add(x); }
+        }
+        // prefer albedo/base texture: if name points to aux map (_nm/_spec/_em/_g), also try base name
+        if(preferBase){
+            foreach(var n in names.ToArray()){
+                var lower=n.ToLowerInvariant();
+                foreach(var suf in new[]{ "_nm","_spec","_em","_g","_glow","_mask","_ao","_cc" }){
+                    if(lower.EndsWith(suf)){ var baseName2=n.Substring(0,n.Length-suf.Length); if(!names.Contains(baseName2)) names.Insert(0, baseName2); }
+                }
+            }
+        }
+        string[] exts = {".png",".jpg",".jpeg",".tga",".dds",".pct"};
+        Func<string,uint> tryFile = (pth)=>{
+            if(string.IsNullOrEmpty(pth) || !File.Exists(pth)) return 0u;
+            var ext = Path.GetExtension(pth).ToLowerInvariant();
+            if(ext==".pct"){
+                var png = TryConvertPct(pth);
+                if(png!=null && File.Exists(png)) return LoadTexture(png);
+                return 0u;
+            }
+            return LoadTexture(pth);
+        };
+
+        // 1) model dir / model dir/textures
+        foreach(var n in names){
+            foreach(var e in exts){
+                uint id=tryFile(Path.Combine(dir,n+e)); if(id!=0) return id;
+                id=tryFile(Path.Combine(dir,"textures",n+e)); if(id!=0) return id;
+            }
+        }
+        // 2) QC root (selected) only
+        var roots = new List<string>();
+        var root = qcBox!=null ? qcBox.Text.Trim() : "";
+        if(!string.IsNullOrEmpty(root) && Directory.Exists(root)) roots.Add(Path.GetFullPath(root));
+        // also try parent dir of model for textures folder (QC unpacked layout), but never a drive root
+        try{
+            var pdir = Directory.GetParent(dir);
+            if(pdir!=null && pdir.Parent!=null) roots.Add(pdir.FullName);
+        }catch{}
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var r in roots){
+            if(!seen.Add(r)) continue;
+            // direct common QC locations first
+            foreach(var n in names){
+                foreach(var sub in new[]{ "", "textures", "textures/weapons", "[textures]", "[textures]/weapons" }){
+                    var baseDir = string.IsNullOrEmpty(sub)? r : Path.Combine(r, sub.Replace('/','\\'));
+                    foreach(var e in exts){ uint id=tryFile(Path.Combine(baseDir,n+e)); if(id!=0) return id; }
+                }
+            }
+            // indexed search by basename over QC root (single cached tree walk per root)
+            try{
+                var idx = GetTexIndex(r);
+                foreach(var n in names){ foreach(var e in exts){
+                    string pth; if(idx.TryGetValue(n+e, out pth)){ uint id=tryFile(pth); if(id!=0) return id; }
+                }}
+                // fuzzy token search in indexed QC textures (material->texture name mismatch)
+                foreach(var n in names){
+                    var token = Path.GetFileNameWithoutExtension(n).ToLowerInvariant();
+                    if(string.IsNullOrEmpty(token) || token.Length < 4) continue;
+                    foreach(var kv in idx){
+                        var fn = kv.Key.ToLowerInvariant();
+                        if(fn.IndexOf(token, StringComparison.Ordinal) < 0) continue;
+                        uint id=tryFile(kv.Value); if(id!=0) { Log("TEX FUZZY "+token+" -> "+kv.Value); return id; }
+                    }
+                }
+            } catch(Exception ex) { Log("TEX SEARCH WARN "+ex.Message); }
+        }
+        Log("TEX MISS "+baseName+" (dir="+dir+")");
+        return 0;
+    }
+    uint TryLoadAuxMap(string dir, string texName, string suffix){
+        try{
+            var clean = Path.GetFileNameWithoutExtension((texName??"").Replace('\\','/'));
+            if(string.IsNullOrEmpty(clean)) return 0;
+            if(clean.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return 0;
+            string nmName = clean + suffix;
+            uint id = TryLoadTexture(dir, nmName, nmName, false);
+            if(id!=0) Log("AUX "+suffix+" "+clean+" -> "+nmName);
+            return id;
+        }catch(Exception ex){ Log("AUX ERR "+suffix+" "+ex.Message); return 0; }
+    }
+    uint TryLoadNormalMap(string dir, string texName){ return TryLoadAuxMap(dir, texName, "_nm"); }
+    static bool FxTexCandidate(string t){
+        return System.Text.RegularExpressions.Regex.IsMatch(t??"", "trl_q_lghtn|energy_field|portal_|fireball_plate|hole_disc|water_rings|lava_stream|ocean_tint|wpn_q3_shotgun_beam|visor_wing|red_armor|green_armor|und_waves|water_waves|rocket_glow|part_q_fluid|trail_fluid|flame_|spark_|icegun_03_sfx|lightning_03", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+    void SetSurfaceFx(Surface s,int kind,float r,float g,float b,float a,float scrollU,float scrollV,float spin,float phase){
+        s.IsFx=true; s.FxKind=kind; s.FxR=r; s.FxG=g; s.FxB=b; s.FxA=a;
+        s.FxScrollU=scrollU; s.FxScrollV=scrollV; s.FxSpin=spin; s.FxPhase=phase;
+        float u0=1e9f,v0=1e9f,u1=-1e9f,v1=-1e9f;
+        foreach(var uv in s.UVs){ if(uv==null||uv.Length<2) continue; float u=uv[0],v=uv[1]; if(u<u0)u0=u; if(u>u1)u1=u; if(v<v0)v0=v; if(v>v1)v1=v; }
+        if(u1<u0){ u0=0f;u1=1f;v0=0f;v1=1f; }
+        s.FxCx=(u0+u1)*0.5f; s.FxCy=(v0+v1)*0.5f;
+        s.FxRx=Math.Max(1e-4f,(u1-u0)*0.5f); s.FxRy=Math.Max(1e-4f,(v1-v0)*0.5f);
+    }
+    void ClassifyWeaponFx(){
+        if(model==null) return;
+        string mname=(model.Name??"").ToLowerInvariant();
+        if(!mname.StartsWith("wpn_")) return;
+        int n=model.Surfaces.Count; if(n==0) return;
+        var tex=new string[n]; var cand=new bool[n];
+        var sMnx=new float[n]; var sMny=new float[n]; var sMnz=new float[n];
+        var sMxx=new float[n]; var sMxy=new float[n]; var sMxz=new float[n];
+        float bmnx=1e9f,bmny=1e9f,bmnz=1e9f,bmxx=-1e9f,bmxy=-1e9f,bmxz=-1e9f;
+        for(int i=0;i<n;i++){
+            var s=model.Surfaces[i];
+            string t=(((s.TexName??"")+"/"+(s.OriginalTexName??"")+"/"+(s.Name??"")).ToLowerInvariant());
+            tex[i]=t; cand[i]=FxTexCandidate(t);
+            float x0=1e9f,y0=1e9f,z0=1e9f,x1=-1e9f,y1=-1e9f,z1=-1e9f;
+            foreach(var v in s.Verts){ if(v[0]<x0)x0=v[0]; if(v[1]<y0)y0=v[1]; if(v[2]<z0)z0=v[2]; if(v[0]>x1)x1=v[0]; if(v[1]>y1)y1=v[1]; if(v[2]>z1)z1=v[2]; }
+            sMnx[i]=x0;sMny[i]=y0;sMnz[i]=z0;sMxx[i]=x1;sMxy[i]=y1;sMxz[i]=z1;
+            if(!cand[i]){ if(x0<bmnx)bmnx=x0; if(y0<bmny)bmny=y0; if(z0<bmnz)bmnz=z0; if(x1>bmxx)bmxx=x1; if(y1>bmxy)bmxy=y1; if(z1>bmxz)bmxz=z1; }
+        }
+        if(bmnx>bmxx){ bmnx=1e9f;bmny=1e9f;bmnz=1e9f;bmxx=-1e9f;bmxy=-1e9f;bmxz=-1e9f;
+            for(int i=0;i<n;i++){ if(sMnx[i]<bmnx)bmnx=sMnx[i]; if(sMny[i]<bmny)bmny=sMny[i]; if(sMnz[i]<bmnz)bmnz=sMnz[i]; if(sMxx[i]>bmxx)bmxx=sMxx[i]; if(sMxy[i]>bmxy)bmxy=sMxy[i]; if(sMxz[i]>bmxz)bmxz=sMxz[i]; } }
+        float span=Math.Max(bmxx-bmnx,Math.Max(bmxy-bmny,bmxz-bmnz));
+        float margin=span*0.05f+1e-3f;
+        var drop=new bool[n]; bool anyDrop=false;
+        for(int i=0;i<n;i++){
+            if(!cand[i]) continue;
+            bool inside=(sMnx[i]>=bmnx-margin && sMny[i]>=bmny-margin && sMnz[i]>=bmnz-margin && sMxx[i]<=bmxx+margin && sMxy[i]<=bmxy+margin && sMxz[i]<=bmxz+margin);
+            bool beam=tex[i].Contains("wpn_q3_shotgun_beam");
+            if(beam || !inside){ drop[i]=true; anyDrop=true; }
+        }
+        if(anyDrop){
+            var keep=new List<Surface>();
+            for(int i=0;i<n;i++){ if(drop[i]){ lastFxRemoved++; Log("WEAPON FX EXT DROP "+model.Name+" "+(model.Surfaces[i].TexName??model.Surfaces[i].Name)); } else keep.Add(model.Surfaces[i]); }
+            if(keep.Count>0){ model.Surfaces.Clear(); model.Surfaces.AddRange(keep); model.CalcBounds(); }
+        }
+        int fxCount=0, liquidCount=0;
+        for(int i=0;i<model.Surfaces.Count;i++){
+            var s=model.Surfaces[i];
+            string t=(((s.TexName??"")+"/"+(s.OriginalTexName??"")+"/"+(s.Name??"")).ToLowerInvariant());
+            s.IsFx=false; s.IsLiquid=false; s.DarkOrb=false; s.FxKind=0; s.FxScrollU=0f; s.FxScrollV=0f; s.FxSpin=0f; s.FxPhase=0f;
+            float x0=1e9f,y0=1e9f,z0=1e9f,x1=-1e9f,y1=-1e9f,z1=-1e9f;
+            foreach(var v in s.Verts){ if(v[0]<x0)x0=v[0]; if(v[1]<y0)y0=v[1]; if(v[2]<z0)z0=v[2]; if(v[0]>x1)x1=v[0]; if(v[1]>y1)y1=v[1]; if(v[2]>z1)z1=v[2]; }
+            float xs=x1-x0, ys=y1-y0, zs=z1-z0;
+            bool thinX=xs<0.15f*Math.Max(ys,zs);
+            float phase=i*0.93f;
+            if(mname.Contains("darkmatter") && s.Tris.Count>=600 && s.Tris.Count<=3000 && t.Contains("wpn_strogg_darkmatter")){
+                s.DarkOrb=true; s.Role="body"; s.HitOnly=false;
+                Log("DARK ORB marked "+model.Name+" tris="+s.Tris.Count+" sz="+xs.ToString("F1")+"x"+ys.ToString("F1")+"x"+zs.ToString("F1"));
+                continue;
+            }
+            if(t.Contains("fireball_plate")){ SetSurfaceFx(s,4,0.82f,0.36f,1.0f,0.95f,0f,0f,thinX?-0.75f:0.75f,phase); fxCount++; }
+            else if(t.Contains("hole_disc")){ SetSurfaceFx(s,5,0.9f,0.9f,1.0f,0.9f,0f,0f,thinX?-0.15f:0.15f,phase); fxCount++; }
+            else if(t.Contains("trl_q_lghtn_03")){ SetSurfaceFx(s,mname.Contains("darkmatter")?6:3,0.72f,0.5f,1.0f,1.0f,0f,0f,thinX?-0.8f:0.8f,phase); fxCount++; }
+            else if(t.Contains("und_waves")||t.Contains("water_waves")||t.Contains("wpn_watergun_tank")||t.Contains("wpn_waterjet_gun_glass")||t.Contains("trail_fluid")||t.Contains("part_q_fluid")){ s.IsLiquid=true; SetSurfaceFx(s,2,0.35f,0.72f,1.0f,0.95f,0.045f,0.09f,0f,phase); fxCount++; liquidCount++; }
+            else if(t.Contains("lava_stream")){ s.IsLiquid=true; SetSurfaceFx(s,2,1.0f,0.55f,0.25f,1.0f,0.06f,0.12f,0f,phase); fxCount++; liquidCount++; }
+            else if(t.Contains("water_rings")){ s.IsLiquid=true; SetSurfaceFx(s,2,0.55f,0.8f,1.0f,0.95f,0.05f,0.08f,0f,phase); fxCount++; liquidCount++; }
+            else if(t.Contains("trl_q_lghtn")||t.Contains("visor_wing")||t.Contains("lightning_03")){ SetSurfaceFx(s,3,0.72f,0.55f,1.0f,0.95f,0.01f,0.2f,0f,phase); fxCount++; }
+            else if(t.Contains("portal_")){ SetSurfaceFx(s,1,0.55f,0.85f,1.0f,0.9f,0.12f,0.08f,0f,phase); fxCount++; }
+            else if(t.Contains("energy_field")){ SetSurfaceFx(s,1,0.55f,0.72f,1.0f,0.8f,0.04f,0.03f,0f,phase); fxCount++; }
+            else if(t.Contains("rocket_glow")||t.Contains("flame_")||t.Contains("spark_")){ SetSurfaceFx(s,1,1.0f,0.45f,0.16f,0.9f,0.02f,0.02f,0f,phase); fxCount++; }
+            else if(t.Contains("ocean_tint")){ SetSurfaceFx(s,1,0.25f,1.0f,0.35f,0.6f,0.03f,0.02f,0f,phase); fxCount++; }
+            else if(t.Contains("red_armor")||t.Contains("green_armor")){ SetSurfaceFx(s,1,1.0f,1.0f,1.0f,0.85f,0f,0f,0f,phase); fxCount++; }
+            else if(t.Contains("icegun_03_sfx")){ s.IsLiquid=true; SetSurfaceFx(s,2,0.55f,0.82f,1.0f,0.9f,0.05f,0.1f,0f,phase); fxCount++; liquidCount++; }
+        }
+        if(fxCount>0||liquidCount>0) Log("WEAPON FX ATTACH "+model.Name+" fx="+fxCount+" liquid="+liquidCount+" removed="+lastFxRemoved);
+    }
+    void ResolveNormals(){
+        if(model==null) return;
+        try{
+            string dir = string.IsNullOrEmpty(model.Path) ? currentDir : Path.GetDirectoryName(model.Path);
+            var cacheN = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+            var cacheS = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+            var cacheE = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+            foreach(var srf in model.Surfaces){
+                srf.NormalId = 0; srf.SpecId = 0; srf.EmissiveId = 0;
+                srf.NormalName = ""; srf.SpecName = ""; srf.EmissiveName = "";
+                if(srf.TexId==0 || string.IsNullOrEmpty(srf.TexName)) continue;
+                uint nid=0,sid=0,eid=0;
+                string tn = srf.TexName;
+                string orig = string.IsNullOrEmpty(srf.OriginalTexName) ? tn : srf.OriginalTexName;
+                bool useMetaN = !string.IsNullOrEmpty(srf.MetaNormal) && srf.MetaNormal.StartsWith(tn, StringComparison.OrdinalIgnoreCase);
+                bool useMetaS = !string.IsNullOrEmpty(srf.MetaSpec) && srf.MetaSpec.StartsWith(tn, StringComparison.OrdinalIgnoreCase);
+                bool useMetaE = !string.IsNullOrEmpty(srf.MetaEmissive) && srf.MetaEmissive.StartsWith(tn, StringComparison.OrdinalIgnoreCase);
+                if(useMetaN) nid = TryLoadTexture(dir, srf.MetaNormal, srf.MetaNormal, false);
+                if(nid==0  && !cacheN.TryGetValue(tn, out nid)){ nid = TryLoadAuxMap(dir, tn, "_nm"); if(nid==0 && !string.Equals(orig,tn,StringComparison.OrdinalIgnoreCase)) nid = TryLoadAuxMap(dir, orig, "_nm"); cacheN[tn]=nid; }
+                if(useMetaS) sid = TryLoadTexture(dir, srf.MetaSpec, srf.MetaSpec, false);
+                if(sid==0  && !cacheS.TryGetValue(tn, out sid)){ sid = TryLoadAuxMap(dir, tn, "_spec"); if(sid==0 && !string.Equals(orig,tn,StringComparison.OrdinalIgnoreCase)) sid = TryLoadAuxMap(dir, orig, "_spec"); cacheS[tn]=sid; }
+                if(useMetaE) eid = TryLoadTexture(dir, srf.MetaEmissive, srf.MetaEmissive, false);
+                if(eid==0  && !cacheE.TryGetValue(tn, out eid)){ eid = TryLoadAuxMap(dir, tn, "_emissive"); if(eid==0) eid = TryLoadAuxMap(dir, tn, "_em"); if(eid==0) eid = TryLoadAuxMap(dir, tn, "_g"); if(eid==0 && !string.Equals(orig,tn,StringComparison.OrdinalIgnoreCase)){ eid = TryLoadAuxMap(dir, orig, "_emissive"); if(eid==0) eid = TryLoadAuxMap(dir, orig, "_em"); if(eid==0) eid = TryLoadAuxMap(dir, orig, "_g"); } cacheE[tn]=eid; }
+                if(nid!=0){ srf.NormalId = nid; srf.NormalName = useMetaN ? srf.MetaNormal : (tn + "_nm"); }
+                if(sid!=0){ srf.SpecId = sid; srf.SpecName = useMetaS ? srf.MetaSpec : (tn + "_spec"); }
+                if(eid!=0){ srf.EmissiveId = eid; srf.EmissiveName = useMetaE ? srf.MetaEmissive : (tn + "_emissive"); }
+            }
+            ClassifyWeaponFx();
+            bool hairChanged=false;
+            foreach(var hs in model.Surfaces){ if(!hs.IsHair && IsHairSurfaceName((hs.Name??"")+" "+(hs.TexName??"")+" "+(hs.OriginalTexName??""))){ hs.IsHair=true; hairChanged=true; } }
+            if(hairChanged) ComputeModelHairSway(model,true);
+            int foundN = model.Surfaces.Count(s=>s.NormalId!=0); int foundS=model.Surfaces.Count(s=>s.SpecId!=0); int foundE=model.Surfaces.Count(s=>s.EmissiveId!=0);
+            Log("MAPS normal="+foundN+" spec="+foundS+" emissive="+foundE+"/"+model.Surfaces.Count);
+        }catch(Exception ex){ Log("NORMALS ERR "+ex.Message); }
+    }
+    uint LoadTexture(string path){ try{ string cacheKey = Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks; uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ Log("TEX CACHE "+path+" -> "+cachedId); texIdPath[cachedId]=path; return cachedId; } using(var bmp0=new Bitmap(path)){ using(var bmp=new Bitmap(bmp0.Width,bmp0.Height,PixelFormat.Format32bppArgb)){ using(var g=Graphics.FromImage(bmp)) g.DrawImage(bmp0,0,0,bmp0.Width,bmp0.Height); var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
+        // BGRA->RGBA and flip vertically for OpenGL
+        int w=bmp.Width, h=bmp.Height, row=w*4;
+        var flipped=new byte[bytes.Length];
+        for(int y=0;y<h;y++){
+            int src=(h-1-y)*row; int dst=y*row;
+            for(int x=0;x<w;x++){ int si=src+x*4; int di=dst+x*4; flipped[di]=bytes[si+2]; flipped[di+1]=bytes[si+1]; flipped[di+2]=bytes[si]; flipped[di+3]=bytes[si+3]; }
+        }
+        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); uint id=ids[0]; GL.glBindTexture(GL.TEXTURE_2D,id); GL.glTexParameteri(GL.TEXTURE_2D,GL.GENERATE_MIPMAP,1); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR_MIPMAP_LINEAR); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR); GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,w,h,0,GL.RGBA,GL.UNSIGNED_BYTE,flipped); texCache[cacheKey]=id; texIdPath[id]=path; Log("TEX "+path+" -> "+id); return id; } } }catch(Exception ex){ Log("TEX ERR "+path+" "+ex.Message); return 0; } }
+    const string LitVertexShader = @"#version 120
+uniform float uTime;
+uniform float uIsHair;
+uniform float uHairAmp;
+varying vec3 vPosEye;
+varying vec3 vNormalEye;
+varying vec3 vObjPos;
+varying vec2 vUv;
+void main(){
+    vec3 pos = gl_Vertex.xyz;
+    vObjPos = pos;
+    if (uIsHair > 0.5) {
+        float w = clamp(gl_Color.r, 0.0, 1.0);
+        if (w > 0.001) {
+            float ph = dot(pos, vec3(7.3, 3.7, 5.1));
+            float s1 = sin(uTime * 2.4 + ph);
+            float s2 = sin(uTime * 3.9 + ph * 1.6 + 1.3);
+            float s3 = sin(uTime * 1.3 + ph * 0.7);
+            float bend = w * w * uHairAmp;
+            pos += vec3(0.38, 0.0, 0.92) * (bend * (0.65 * s1 + 0.35 * s2));
+            pos.y += bend * 0.45 * s3;
+        }
+    }
+    vec4 posEye = gl_ModelViewMatrix * vec4(pos, 1.0);
+    vPosEye = posEye.xyz;
+    vNormalEye = gl_NormalMatrix * gl_Normal;
+    vUv = gl_MultiTexCoord0.xy;
+    gl_Position = gl_ProjectionMatrix * posEye;
+}";
+    const string LitFragmentShader = @"#version 120
+uniform sampler2D uAlbedo;
+uniform sampler2D uNormalMap;
+uniform sampler2D uSpecMap;
+uniform sampler2D uEmissiveMap;
+uniform sampler2D uColorMask;
+uniform int uHasNormal;
+uniform int uHasSpec;
+uniform int uHasEmissive;
+uniform int uUseColorMask;
+uniform vec3 uColorA;
+uniform vec3 uColorB;
+uniform int uFlipY;
+uniform float uNormalStrength;
+uniform vec3 uLightDir;
+uniform vec3 uFillDir;
+uniform vec3 uTint;
+uniform vec3 uEmissiveTint;
+uniform float uUseAlbedoAlpha;
+uniform float uAlphaTest;
+uniform float uIsHair;
+uniform float uOpacity;
+uniform float uDarkOrb;
+uniform float uTime;
+uniform vec3 uOrbCenter;
+varying vec3 vPosEye;
+varying vec3 vObjPos;
+varying vec3 vNormalEye;
+varying vec2 vUv;
+void main(){
+    vec3 V = normalize(-vPosEye);
+    vec3 N = normalize(vNormalEye);
+    if (dot(N, V) < 0.0) N = -N;
+    vec4 alb = texture2D(uAlbedo, vUv);
+    if (uAlphaTest > 0.0 && alb.a < uAlphaTest) discard;
+    vec3 albedo = alb.rgb * uTint;
+    if (uUseColorMask == 1) {
+        vec3 mc = texture2D(uColorMask, vUv).rgb;
+        float lum = dot(albedo, vec3(0.299, 0.587, 0.114));
+        vec3 shade = vec3(lum) * 0.65 + albedo * 0.35;
+        vec3 paintA = clamp(shade * 2.4 * uColorA, 0.0, 1.0);
+        vec3 paintB = clamp(shade * 2.4 * uColorB, 0.0, 1.0);
+        albedo = mix(albedo, paintA, clamp(mc.r, 0.0, 1.0));
+        albedo = mix(albedo, paintB, clamp(mc.g, 0.0, 1.0));
+    }
+    if (uDarkOrb > 0.5) {
+        vec3 p = vObjPos - uOrbCenter;
+        vec3 dir = normalize(p + vec3(0.0001, 0.0002, 0.0001));
+        float ang = atan(dir.z, dir.x);
+        float elev = asin(clamp(dir.y, -1.0, 1.0));
+        float t = uTime;
+        float band1 = sin(ang * 4.0 + elev * 6.0 - t * 2.6);
+        float band2 = sin(ang * 7.0 - elev * 4.0 + t * 1.7 + 1.3);
+        float plasma = smoothstep(-0.35, 0.95, band1 * 0.6 + band2 * 0.4);
+        float vein = pow(max(0.0, sin(ang * 3.0 + elev * 11.0 + t * 3.1)), 6.0);
+        float rim = pow(1.0 - abs(dot(N, V)), 2.3);
+        float pulse = 0.82 + 0.18 * sin(t * 1.9);
+        vec3 core = vec3(0.012, 0.004, 0.03);
+        vec3 violet = vec3(0.42, 0.10, 0.82);
+        vec3 cyan = vec3(0.20, 0.65, 1.0);
+        vec3 col = core;
+        col += violet * plasma * (0.42 + 0.55 * rim) * pulse;
+        col += cyan * vein * 0.55 * (0.5 + 0.5 * rim);
+        col += vec3(0.85, 0.55, 1.0) * pow(rim, 3.0) * 0.65;
+        vec3 H = normalize(normalize(uLightDir) + V);
+        col += vec3(0.8, 0.65, 1.0) * pow(max(dot(N, H), 0.0), 24.0) * 0.55 * pulse;
+        float oa = (uUseAlbedoAlpha > 0.5) ? alb.a : 1.0;
+        gl_FragColor = vec4(col, oa * uOpacity);
+        return;
+    }
+    if (uHasNormal == 1) {
+        vec3 ntex = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+        if (uFlipY == 1) ntex.y = -ntex.y;
+        ntex.xy *= uNormalStrength;
+        vec3 dp1 = dFdx(vPosEye);
+        vec3 dp2 = dFdy(vPosEye);
+        vec2 duv1 = dFdx(vUv);
+        vec2 duv2 = dFdy(vUv);
+        vec3 dp2perp = cross(dp2, N);
+        vec3 dp1perp = cross(N, dp1);
+        vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+        vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+        float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-12);
+        mat3 TBN = mat3(T * invmax, B * invmax, N);
+        N = normalize(TBN * ntex);
+    }
+    vec3 L = normalize(uLightDir);
+    vec3 LF = normalize(uFillDir);
+    float key = max(dot(N, L), 0.0);
+    float fill = max(dot(N, LF), 0.0);
+    float light = 0.34 + 0.74 * key + 0.18 * fill;
+    vec3 col = albedo * light;
+    if (uHasSpec == 1) {
+        vec3 specTex = texture2D(uSpecMap, vUv).rgb;
+        vec3 H = normalize(L + V);
+        float shin = mix(16.0, 64.0, clamp(specTex.r,0.0,1.0));
+        float spec = pow(max(dot(N,H),0.0), shin) * (0.25 + 0.75*specTex.r);
+        col += specTex * spec * 0.8;
+    }
+    if (uHasEmissive == 1) {
+        vec3 em = texture2D(uEmissiveMap, vUv).rgb;
+        float emv = max(em.r, max(em.g, em.b));
+        col += vec3(emv) * uEmissiveTint * 0.18;
+    }
+    if (uIsHair > 0.5) {
+        vec3 dp1 = dFdx(vPosEye);
+        vec3 dp2 = dFdy(vPosEye);
+        vec2 duv1 = dFdx(vUv);
+        vec2 duv2 = dFdy(vUv);
+        vec3 dp2perp = cross(dp2, N);
+        vec3 dp1perp = cross(N, dp1);
+        vec3 Tu = dp2perp * duv1.x + dp1perp * duv2.x;
+        float invt = inversesqrt(max(dot(Tu, Tu), 1e-12));
+        vec3 T = normalize(Tu * invt);
+        vec3 Hh = normalize(L + V);
+        float TdotH = dot(T, Hh);
+        float sinTH = sqrt(max(0.0, 1.0 - TdotH * TdotH));
+        float hs = pow(sinTH, 80.0);
+        float smask = (uHasSpec == 1) ? (0.45 + 0.55 * texture2D(uSpecMap, vUv).r) : 0.75;
+        col += vec3(1.0, 0.97, 0.92) * (hs * smask) * 0.30;
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+        col += albedo * rim * 0.16;
+    }
+    float outA = (uUseAlbedoAlpha > 0.5) ? alb.a : 1.0;
+    gl_FragColor = vec4(col, outA * uOpacity);
+}";
+    const string FxVertexShader = @"#version 120
+varying vec2 vUv;
+void main(){
+    vUv = gl_MultiTexCoord0.xy;
+    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+}";
+    const string FxFragmentShader = @"#version 120
+uniform sampler2D uTex;
+uniform vec3 uColor;
+uniform float uAlpha;
+uniform float uTime;
+uniform float uMode;
+uniform float uSpin;
+uniform float uPhase;
+uniform float uScrollU;
+uniform float uScrollV;
+uniform float uUvCx;
+uniform float uUvCy;
+uniform float uUvRx;
+uniform float uUvRy;
+varying vec2 vUv;
+void main(){
+    vec2 q = vec2((vUv.x - uUvCx) / max(uUvRx, 0.0001), (vUv.y - uUvCy) / max(uUvRy, 0.0001));
+    if (uMode > 3.5) {
+        float ang = uTime * uSpin + uPhase;
+        float ca = cos(ang), sa = sin(ang);
+        vec2 rq = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca);
+        float r = length(q);
+        if (uMode < 5.5) {
+            vec4 t = texture2D(uTex, rq * 0.72 + 0.5);
+            float fade = smoothstep(1.05, 0.10, r);
+            float veins = smoothstep(0.50, 0.97, t.r);
+            float swirl = 0.5 + 0.5 * sin(r * 9.0 - uTime * 2.4 + uPhase);
+            vec3 col = mix(vec3(0.32, 0.07, 0.72), vec3(0.95, 0.55, 1.0), veins * 0.75 + 0.25 * swirl) * uColor;
+            float a = fade * (0.16 + 0.84 * veins) * (0.68 + 0.32 * sin(uTime * 2.2 + uPhase)) * uAlpha * t.a;
+            gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
+            return;
+        }
+        if (uMode < 6.5) {
+            vec4 t = texture2D(uTex, rq * 0.5 + 0.5);
+            float fade = smoothstep(1.02, 0.72, r);
+            vec3 col = t.rgb * vec3(0.05, 0.02, 0.09) * uColor;
+            float a = clamp(t.a * fade * (0.84 + 0.10 * sin(uTime * 1.6 + uPhase)), 0.0, 1.0) * uAlpha;
+            gl_FragColor = vec4(col, a);
+            return;
+        }
+        vec2 suv = rq * vec2(1.15, 0.55) + vec2(0.5, 0.5 + uTime * 0.45);
+        vec4 t = texture2D(uTex, vec2(fract(suv.x), fract(suv.y)));
+        float fade = smoothstep(1.02, 0.16, r);
+        float flick = 0.5 + 0.5 * pow(abs(sin(uTime * 8.0 + uPhase * 2.3)), 2.0);
+        vec3 col = mix(vec3(0.62, 0.35, 1.0), vec3(0.95, 0.9, 1.0), t.r) * uColor;
+        float a = clamp(t.a * fade * (0.42 + 0.58 * flick) * uAlpha, 0.0, 1.0);
+        gl_FragColor = vec4(col, a);
+        return;
+    }
+    vec2 suv = vUv + vec2(uScrollU, uScrollV) * uTime + vec2(0.006 * sin(uTime * 1.7 + uPhase), 0.012 * sin(uTime * 2.3 + uPhase * 1.7));
+    if (uMode > 2.5) { suv.x += 0.018 * sin(uTime * 6.0 + uPhase); suv.y += 0.02 * sin(uTime * 4.6 + uPhase * 1.3); }
+    vec4 t = texture2D(uTex, suv);
+    float pulse = 0.76 + 0.24 * sin(uTime * 3.1 + uPhase);
+    if (uMode > 1.5 && uMode < 2.5) {
+        vec3 col = mix(t.rgb, uColor, 0.5) * (0.75 + 0.35 * pulse);
+        float a = clamp(t.a * uAlpha * (0.65 + 0.35 * pulse), 0.0, 1.0);
+        gl_FragColor = vec4(col, a);
+        return;
+    }
+    vec3 col = t.rgb * uColor * (0.8 + 0.55 * pulse);
+    float a = clamp(t.a * uAlpha * pulse, 0.0, 1.0);
+    gl_FragColor = vec4(col, a);
+}";
+    uint CompileShader(uint type, string src, string label){
+        try{
+            uint sh = fCreateShader(type);
+            if(sh==0){ Log("SHADER create failed "+label); return 0; }
+            IntPtr ptr = Marshal.StringToHGlobalAnsi(src);
+            try { fShaderSource(sh, 1, new IntPtr[]{ ptr }, IntPtr.Zero); } finally { Marshal.FreeHGlobal(ptr); }
+            fCompileShader(sh);
+            int ok=0; fGetShaderiv(sh, 0x8B81, out ok);
+            int len=0; fGetShaderiv(sh, 0x8B84, out len);
+            if(len>1){ var sb=new StringBuilder(len+1); int wr=0; fGetShaderInfoLog(sh, len, out wr, sb); Log("SHADER "+label+": "+sb.ToString().Trim()); }
+            if(ok==0){ Log("SHADER COMPILE FAIL "+label+" len="+src.Length); return 0; }
+            return sh;
+        }catch(Exception ex){ Log("SHADER COMPILE ERR "+label+" "+ex.Message); return 0; }
+    }
+    void EnsureWhiteTexture(){
+        if(whiteTexId!=0) return;
+        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); whiteTexId=ids[0];
+        GL.glBindTexture(GL.TEXTURE_2D,whiteTexId);
+        GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR);
+        GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR);
+        GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,1,1,0,GL.RGBA,GL.UNSIGNED_BYTE,new byte[]{255,255,255,255});
+    }
+    void InitShader(){
+        try{
+            fCreateShader = GL.Proc<GL.CreateShaderFn>("glCreateShader");
+            fShaderSource = GL.Proc<GL.ShaderSourceFn>("glShaderSource");
+            fCompileShader = GL.Proc<GL.CompileShaderFn>("glCompileShader");
+            fGetShaderiv = GL.Proc<GL.GetShaderivFn>("glGetShaderiv");
+            fGetShaderInfoLog = GL.Proc<GL.GetShaderInfoLogFn>("glGetShaderInfoLog");
+            fCreateProgram = GL.Proc<GL.CreateProgramFn>("glCreateProgram");
+            fAttachShader = GL.Proc<GL.AttachShaderFn>("glAttachShader");
+            fLinkProgram = GL.Proc<GL.LinkProgramFn>("glLinkProgram");
+            fGetProgramiv = GL.Proc<GL.GetProgramivFn>("glGetProgramiv");
+            fGetProgramInfoLog = GL.Proc<GL.GetProgramInfoLogFn>("glGetProgramInfoLog");
+            fUseProgram = GL.Proc<GL.UseProgramFn>("glUseProgram");
+            fGetUniformLocation = GL.Proc<GL.GetUniformLocationFn>("glGetUniformLocation");
+            fUniform1i = GL.Proc<GL.Uniform1iFn>("glUniform1i");
+            fUniform1f = GL.Proc<GL.Uniform1fFn>("glUniform1f");
+            fUniform3f = GL.Proc<GL.Uniform3fFn>("glUniform3f");
+            fActiveTexture = GL.Proc<GL.ActiveTextureFn>("glActiveTexture");
+            if(fCreateShader==null||fShaderSource==null||fCompileShader==null||fGetShaderiv==null||fGetShaderInfoLog==null||fCreateProgram==null||fAttachShader==null||fLinkProgram==null||fGetProgramiv==null||fGetProgramInfoLog==null||fUseProgram==null||fGetUniformLocation==null||fUniform1i==null||fUniform1f==null||fUniform3f==null||fActiveTexture==null){
+                Log("SHADER unavailable: missing GL entry points"); shaderOk=false; return;
+            }
+            uint vs = CompileShader(0x8B31, LitVertexShader, "vertex");
+            uint fs = CompileShader(0x8B30, LitFragmentShader, "fragment");
+            if(vs==0||fs==0){ shaderOk=false; return; }
+            shaderProg = fCreateProgram();
+            if(shaderProg==0){ Log("SHADER program create failed"); shaderOk=false; return; }
+            fAttachShader(shaderProg, vs); fAttachShader(shaderProg, fs); fLinkProgram(shaderProg);
+            int ok=0; fGetProgramiv(shaderProg, 0x8B82, out ok);
+            int len=0; fGetProgramiv(shaderProg, 0x8B84, out len);
+            if(len>1){ var sb=new StringBuilder(len+1); int wr=0; fGetProgramInfoLog(shaderProg, len, out wr, sb); Log("SHADER LINK: "+sb.ToString().Trim()); }
+            if(ok==0){ Log("SHADER LINK FAIL"); shaderProg=0; shaderOk=false; return; }
+            uAlbedo=fGetUniformLocation(shaderProg,"uAlbedo");
+            uNormalMap=fGetUniformLocation(shaderProg,"uNormalMap");
+            uSpecMap=fGetUniformLocation(shaderProg,"uSpecMap");
+            uEmissiveMap=fGetUniformLocation(shaderProg,"uEmissiveMap");
+            uHasNormal=fGetUniformLocation(shaderProg,"uHasNormal");
+            uHasSpec=fGetUniformLocation(shaderProg,"uHasSpec");
+            uHasEmissive=fGetUniformLocation(shaderProg,"uHasEmissive");
+            uFlipY=fGetUniformLocation(shaderProg,"uFlipY");
+            uNormalStrength=fGetUniformLocation(shaderProg,"uNormalStrength");
+            uLightDir=fGetUniformLocation(shaderProg,"uLightDir");
+            uFillDir=fGetUniformLocation(shaderProg,"uFillDir");
+            uTint=fGetUniformLocation(shaderProg,"uTint"); uEmissiveTint=fGetUniformLocation(shaderProg,"uEmissiveTint");
+            uOpacity=fGetUniformLocation(shaderProg,"uOpacity"); uUseAlbedoAlpha=fGetUniformLocation(shaderProg,"uUseAlbedoAlpha"); uAlphaTest=fGetUniformLocation(shaderProg,"uAlphaTest"); uTime=fGetUniformLocation(shaderProg,"uTime"); uIsHair=fGetUniformLocation(shaderProg,"uIsHair"); uHairAmp=fGetUniformLocation(shaderProg,"uHairAmp");
+            uColorMask=fGetUniformLocation(shaderProg,"uColorMask"); uUseColorMask=fGetUniformLocation(shaderProg,"uUseColorMask");
+            uColorA=fGetUniformLocation(shaderProg,"uColorA"); uColorB=fGetUniformLocation(shaderProg,"uColorB");
+            uDarkOrb=fGetUniformLocation(shaderProg,"uDarkOrb");
+            uOrbCenter=fGetUniformLocation(shaderProg,"uOrbCenter");
+            fUseProgram(shaderProg);
+            fUniform1i(uAlbedo, 0); fUniform1i(uNormalMap, 1); fUniform1i(uSpecMap, 2); fUniform1i(uEmissiveMap, 3); fUniform1i(uColorMask, 4);
+            fUseProgram(0);
+            // FX overlay shader (additive glow / liquids / dark-matter orb layers)
+            uint fvs = CompileShader(0x8B31, FxVertexShader, "fx_vertex");
+            uint ffs = CompileShader(0x8B30, FxFragmentShader, "fx_fragment");
+            if(fvs!=0 && ffs!=0){
+                uint fp=fCreateProgram();
+                if(fp!=0){
+                    fAttachShader(fp, fvs); fAttachShader(fp, ffs); fLinkProgram(fp);
+                    int ok2=0; fGetProgramiv(fp, 0x8B82, out ok2);
+                    int len2=0; fGetProgramiv(fp, 0x8B84, out len2);
+                    if(len2>1){ var sb2=new StringBuilder(len2+1); int wr2=0; fGetProgramInfoLog(fp, len2, out wr2, sb2); Log("FX SHADER LINK: "+sb2.ToString().Trim()); }
+                    if(ok2!=0){
+                        fxProg=fp; fxOk=true;
+                        fxU_Tex=fGetUniformLocation(fxProg,"uTex"); fxU_Color=fGetUniformLocation(fxProg,"uColor"); fxU_Alpha=fGetUniformLocation(fxProg,"uAlpha");
+                        fxU_Time=fGetUniformLocation(fxProg,"uTime"); fxU_Mode=fGetUniformLocation(fxProg,"uMode"); fxU_Spin=fGetUniformLocation(fxProg,"uSpin"); fxU_Phase=fGetUniformLocation(fxProg,"uPhase");
+                        fxU_ScrollU=fGetUniformLocation(fxProg,"uScrollU"); fxU_ScrollV=fGetUniformLocation(fxProg,"uScrollV");
+                        fxU_UvCx=fGetUniformLocation(fxProg,"uUvCx"); fxU_UvCy=fGetUniformLocation(fxProg,"uUvCy"); fxU_UvRx=fGetUniformLocation(fxProg,"uUvRx"); fxU_UvRy=fGetUniformLocation(fxProg,"uUvRy");
+                        Log("FX SHADER ready prog="+fxProg);
+                    }
+                }
+            }
+            EnsureWhiteTexture();
+            shaderOk = true;
+            Log("SHADER ready prog="+shaderProg+" locs a/n/s/e="+uAlbedo+","+uNormalMap+","+uSpecMap+","+uEmissiveMap);
+        }catch(Exception ex){ Log("SHADER INIT ERR "+ex.Message); shaderOk=false; }
+    }
+    protected override void OnHandleCreated(EventArgs e){ base.OnHandleCreated(e);
+        try{ typeof(Panel).InvokeMember("SetStyle", System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.InvokeMethod, null, glHost, new object[]{ ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque|ControlStyles.UserPaint, true }); }catch{}
+        hdc = Gdi.GetDC(glHost.Handle); var pfd = new Gdi.PIXELFORMATDESCRIPTOR(); pfd.nSize=(ushort)Marshal.SizeOf(typeof(Gdi.PIXELFORMATDESCRIPTOR)); pfd.nVersion=1; pfd.dwFlags=0x00000004|0x00000020|0x00000001; pfd.iPixelType=0; pfd.cColorBits=32; pfd.cDepthBits=24; int pf = Gdi.ChoosePixelFormat(hdc, ref pfd).ToInt32(); Gdi.SetPixelFormat(hdc,pf,ref pfd); hglrc = GL.wglCreateContext(hdc); GL.wglMakeCurrent(hdc,hglrc); GL.glEnable(GL.DEPTH_TEST); InitShader(); SetupProjection(); if(timer==null){ timer=new Timer{Interval=16}; timer.Tick+=(s2,e2)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; } timer.Start(); }
+    void SetupProjection(){ int w=Math.Max(1,glHost.ClientSize.Width); int h=Math.Max(1,glHost.ClientSize.Height); GL.glViewport(0,0,w,h); GL.glMatrixMode(GL.PROJECTION); GL.glLoadIdentity(); double aspect = w/(double)h; GL.glFrustum(-aspect*0.05, aspect*0.05, -0.05, 0.05, 0.05, 100000.0); GL.glMatrixMode(GL.MODELVIEW); }
+    protected override void OnResize(EventArgs e){ base.OnResize(e); if(hdc!=IntPtr.Zero){ SetupProjection(); glHost.Invalidate(); } }
+
+    void TriggerHit(){ if(champAnim){ PlayChampCategory("jump"); UpdateAnimLabel(); return; } lastHit=DateTime.UtcNow; UpdateAnimLabel(); try{ glHost.Invalidate(); }catch{} }
+    double NowSeconds(){ return (DateTime.UtcNow-animStart).TotalSeconds; }
+    bool HitActive(){ double age=(DateTime.UtcNow-lastHit).TotalSeconds; return age>=0 && age<HitDuration; }
+    float HitAge(){ double age=(DateTime.UtcNow-lastHit).TotalSeconds; return age<0?0f:(float)age; }
+    // ---- TPL-baked weapon animation: idle / shoot / reload ----
+    AnimClip FindClipExact(string name){ return (animCur!=null && !string.IsNullOrEmpty(name)) ? animCur.Find(name) : null; }
+    AnimClip PickFirstClip(params string[] names){ foreach(var n in names){ var c=FindClipExact(n); if(c!=null) return c; } return null; }
+    string PickIdleClipName(){ var c=PickFirstClip("IDLE","idle","QD_IDLE","qd_idle","idle_q_d"); return c!=null?c.Name:""; }
+    string PickShootClipName(){
+        var c=PickFirstClip("SHOOT","shoot","SHOOT_SUPERSHOTGUN","shoot_right","SHOOT_Q2SUPERSHOTGUN","q_shoot","shoot_q_d","shoot_left","SHOOT_SUPERSHOTGUN_LEFT");
+        if(c==null && animCur!=null){ foreach(var cc in animCur.Clips){ var l=cc.Name.ToLowerInvariant(); if(l.Contains("shoot") && !l.Contains("stop") && !l.Contains("empty")) return cc.Name; } }
+        return c!=null?c.Name:"";
+    }
+    List<AnimClip> PickReloadClips(){
+        var list=new List<AnimClip>(); if(animCur==null) return list;
+        foreach(var c in animCur.Clips) if(c.Name.IndexOf("reload",StringComparison.OrdinalIgnoreCase)>=0) list.Add(c);
+        if(list.Count>0){ list.Sort((a,b)=>a.Start.CompareTo(b.Start)); return list; }
+        var cyl=new List<AnimClip>();
+        foreach(var c in animCur.Clips){ var l=c.Name.ToLowerInvariant(); if(l.StartsWith("cyl") && l.EndsWith("_in")) cyl.Add(c); }
+        if(cyl.Count>0){ cyl.Sort((a,b)=>a.Start.CompareTo(b.Start)); return cyl; }
+        var one=PickFirstClip("OUT_OF_AMMO","out_of_ammo","shoot_stop","SHOOT_STOP","shoot_stop_q_d","idle_empty");
+        if(one!=null) list.Add(one);
+        return list;
+    }
+    string ReloadSeqLabel(){ if(clipReloadSeq==null || clipReloadSeq.Count==0) return "-"; var parts=new List<string>(); foreach(var c in clipReloadSeq) parts.Add(c.Name); return string.Join("+",parts.ToArray()); }
+    void StartClip(AnimClip c, bool loop, string kind){
+        bool logIt = kind=="reload" || kind=="custom" || (kind=="shoot" && (clipCur==null || playKind!="shoot" || (c!=null && clipCur.Name!=c.Name)));
+        clipCur=c; clipLoop=loop; clipStartTime=NowSeconds(); playKind=kind;
+        if(logIt) Log("ANIM CLIP "+(c!=null?c.Name:"-")+" kind="+kind+" frames="+(c!=null?c.Start.ToString("0.##")+".."+c.End.ToString("0.##"):"-")+" dur="+(c!=null?c.Time.ToString("0.###"):"-"));
+    }
+    void PlayIdleAnim(){ if(animCur==null) return; var c=FindClipExact(clipIdleName); if(c!=null) StartClip(c,true,"idle"); else { clipCur=null; animDeltas=null; } }
+    void PlayShootAnim(){ if(animCur==null || string.IsNullOrEmpty(clipShootName)) return; var c=FindClipExact(clipShootName); if(c!=null) StartClip(c,false,"shoot"); }
+    void ReloadWeapon(){
+        if(champAnim){ PlayChampCategory("move"); return; }
+        if(animCur==null || clipReloadSeq==null || clipReloadSeq.Count==0){ SetStatus("No reload animation for this weapon"); if(animLabel!=null) animLabel.Text="Reload: no clip"; return; }
+        reloadSeqIdx=0; var c=clipReloadSeq[0]; StartClip(c,false,"reload"); SetStatus("Reload: "+c.Name); if(!string.IsNullOrEmpty(currentModelPath) && btnReload!=null) { } EnsureAnimUpdated(); glHost.Invalidate();
+    }
+    string FindProjectRoot(){
+        var cands=new List<string>();
+        cands.Add(Path.GetFullPath(Path.Combine(exeDir,"..","..","..")));
+        cands.Add(@"D:\prj\qlive");
+        foreach(var c in cands){ try{ if(Directory.Exists(Path.Combine(c,"qc_animations"))) return c; }catch{} }
+        return @"D:\prj\qlive";
+    }
+    string ChampClipCategory(ChampClipEntry e){
+        if(!string.IsNullOrEmpty(e.Category)) return e.Category;
+        var u=(e.File??"").ToUpperInvariant();
+        if(u.Contains("JUMP")) return "jump";
+        if(u.Contains("SHOOT")||u.Contains("ATTACK")) return "shoot";
+        if(u.Contains("MOVE")||u.Contains("RUN")||u.Contains("WALK")) return "move";
+        if(u.Contains("IDLE")) return "idle";
+        if(u.Contains("APPEAR")||u.Contains("APPLY")||u.Contains("SELECTION")) return "appear";
+        return "other";
+    }
+    bool InitChampAnim(Model m){
+        champAnim=false; champRestPose=false; champClip=null; champClipFile=""; champEntries=null; champIdleFile=""; champMoveFile=""; champShootFile=""; champJumpFile=""; champLastFrame=-1; champLastPos=-1; champSkin=null;
+        if(m==null || m.Rig==null || string.IsNullOrEmpty(m.Rig.Token)) return false;
+        champToken=m.Rig.Token.ToLowerInvariant();
+        string root=FindProjectRoot();
+        string manPath=Path.Combine(root,"qc_animations",champToken,"MANIFEST.json");
+        if(!File.Exists(manPath)) return false;
+        var entries=new List<ChampClipEntry>();
+        try{
+            var man=MiniJson.AsDict(MiniJson.Parse(File.ReadAllText(manPath)));
+            var clips=MiniJson.AsList(man!=null && man.ContainsKey("clips")?man["clips"]:null);
+            if(clips!=null) foreach(var ci in clips){
+                var cd=MiniJson.AsDict(ci); if(cd==null) continue;
+                string file=MiniJson.StrVal(cd,"file",""); if(string.IsNullOrEmpty(file)) continue;
+                if(!File.Exists(Path.Combine(root,"qc_animations",champToken,file))) continue;
+                var e=new ChampClipEntry{File=file,Category=MiniJson.StrVal(cd,"category","")}; entries.Add(e);
+            }
+        }catch(Exception ex){ Log("CHAMP MANIFEST ERR "+ex.Message); }
+        if(entries.Count==0) return false;
+        champEntries=entries;
+        // pick representative clips per category
+        foreach(var e in entries){
+            string cat=ChampClipCategory(e); string u=e.File.ToUpperInvariant();
+            if(cat=="idle"){ if(champIdleFile=="" || u.Contains("IDLE_CYCLE")) { if(!(champIdleFile!="" && champIdleFile.ToUpperInvariant().Contains("IDLE_CYCLE"))) champIdleFile=e.File; } }
+            if(cat=="move"){ if(champMoveFile=="" || u.Contains("FWD_MOVE")) champMoveFile=e.File; }
+            if(cat=="shoot"){ if(champShootFile=="" || u.Contains("MGUN_SHOOT")) champShootFile=e.File; }
+            if(cat=="jump"){ if(champJumpFile=="" || u.Contains("JUMP_FORWARD")) champJumpFile=e.File; }
+        }
+        if(champMoveFile=="") foreach(var e in entries) if(ChampClipCategory(e)=="move" || e.File.ToUpperInvariant().Contains("MOVE")) { champMoveFile=e.File; break; }
+        if(champShootFile=="") foreach(var e in entries) if(e.File.ToUpperInvariant().Contains("SHOOT")) { champShootFile=e.File; break; }
+        if(champJumpFile=="") foreach(var e in entries) if(e.File.ToUpperInvariant().Contains("JUMP")) { champJumpFile=e.File; break; }
+        if(champIdleFile=="") champIdleFile=(champMoveFile!=""?champMoveFile:(champEntries.Count>0?champEntries[0].File:""));
+        if(champIdleFile=="") return false;
+        champAnim=true;
+        if(btnReload!=null) btnReload.Text="Move"; if(btnFire!=null) btnFire.Text="Shoot"; if(btnHit!=null) btnHit.Text="Jump";
+        string startClip=startupAnimClip; startupReload=false; if(string.IsNullOrEmpty(auditDir)) startupAnimClip="";
+        string initial=champIdleFile;
+        if(!string.IsNullOrEmpty(startClip)){
+            foreach(var e in entries) if(e.File.IndexOf(startClip,StringComparison.OrdinalIgnoreCase)>=0 || ChampClipCategory(e)==startClip.ToLowerInvariant()){ initial=e.File; break; }
+        }
+        Log("CHAMP ANIM "+champToken+" clips="+entries.Count+" idle="+champIdleFile+" move="+champMoveFile+" shoot="+champShootFile+" jump="+champJumpFile);
+        if(!string.IsNullOrEmpty(startClip)) return PlayChampClipFile(initial,true);
+        animPlaying=false; champRestPose=true; champClip=null; champClipFile=""; champLastFrame=-1; champLastPos=-1;
+        if(btnAnimPlay!=null) btnAnimPlay.Text="Play";
+        Log("CHAMP POSE rest (default)");
+        return true;
+    }
+    ChampClipData LoadChampClip(string token,string file){
+        string key=token+"/"+file;
+        ChampClipData hit; if(champClipCache.TryGetValue(key,out hit)) return hit;
+        try{
+            string script=FindScript("champion-clip.mjs"); if(script==null){ Log("CHAMP CLIP script not found"); return null; }
+            string node="node"; string nodeExe=Path.Combine(exeDir,"app","node","node.exe"); if(File.Exists(nodeExe)) node=nodeExe;
+            string outDir=Path.Combine(Path.GetTempPath(),"modelviewer_native"); Directory.CreateDirectory(outDir);
+            string outPath=Path.Combine(outDir,"clip_"+SanitizeFileToken(token+"_"+file)+".qca");
+            var psi=new ProcessStartInfo(node,"\""+script+"\" \""+token+"\" \""+file+"\" \""+outPath+"\"");
+            psi.WorkingDirectory=Path.GetDirectoryName(script); psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+            var p=Process.Start(psi); var se=p.StandardError.ReadToEnd(); var so=p.StandardOutput.ReadToEnd(); p.WaitForExit();
+            if(p.ExitCode!=0 || !File.Exists(outPath)){ Log("CHAMP CLIP ERR "+file+" "+se+" "+so); return null; }
+            var b=File.ReadAllBytes(outPath);
+            if(b.Length<32 || Encoding.ASCII.GetString(b,0,4)!="QCA1") return null;
+            int fCount=BitConverter.ToInt32(b,4), sC=BitConverter.ToInt32(b,8), dC=BitConverter.ToInt32(b,12);
+            int sT=BitConverter.ToInt32(b,24), dT=BitConverter.ToInt32(b,28);
+            var c=new ChampClipData(); c.SampleCount=fCount; c.Fps=BitConverter.ToSingle(b,16); c.Duration=BitConverter.ToSingle(b,20);
+            int p2=32;
+            c.StaticIdx=new int[sC]; for(int i=0;i<sC;i++){ c.StaticIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.DynIdx=new int[dC]; for(int i=0;i<dC;i++){ c.DynIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.StaticTIdx=new int[sT]; for(int i=0;i<sT;i++){ c.StaticTIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.DynTIdx=new int[dT]; for(int i=0;i<dT;i++){ c.DynTIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.StaticRot=new float[sC][]; for(int i=0;i<sC;i++){ c.StaticRot[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8),BitConverter.ToSingle(b,p2+12)}; p2+=16; }
+            c.Frames=new float[fCount][][];
+            for(int f=0;f<fCount;f++){ var row=new float[dC][]; for(int i=0;i<dC;i++){ row[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8),BitConverter.ToSingle(b,p2+12)}; p2+=16; } c.Frames[f]=row; }
+            if(c.StaticTIdx!=null && c.StaticTIdx.Length>0){ c.StaticT=new float[sT][]; for(int i=0;i<sT;i++){ c.StaticT[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8)}; p2+=12; } }
+            if(c.DynTIdx!=null && c.DynTIdx.Length>0){ c.TransFrames=new float[fCount][][]; for(int f=0;f<fCount;f++){ var trow=new float[dT][]; for(int i=0;i<dT;i++){ trow[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8)}; p2+=12; } c.TransFrames[f]=trow; } }
+            champClipCache[key]=c; return c;
+        }catch(Exception ex){ Log("CHAMP CLIP EX "+ex.Message); return null; }
+    }
+    bool PlayChampClipFile(string file,bool loop){
+        if(!champAnim || model==null || model.Rig==null || string.IsNullOrEmpty(file)) return false;
+        var clip=LoadChampClip(champToken,file); if(clip==null || clip.SampleCount<=0) return false;
+        champClip=clip; champClipFile=file; champClipLoop=loop; champClipStart=NowSeconds(); champLastFrame=-1; champRestPose=false; animPlaying=true;
+        if(btnAnimPlay!=null) btnAnimPlay.Text="Pause";
+        ApplyChampFrame(0f); champLastPos=0;
+        Log("CHAMP CLIP "+file+" frames="+clip.SampleCount+" dur="+clip.Duration.ToString("0.###")+" fps="+clip.Fps.ToString("0.#")+" speed="+champAnimSpeed.ToString("0.##"));
+        glHost.Invalidate();
+        return true;
+    }
+    void PlayChampCategory(string cat){
+        if(!champAnim) return;
+        string file=cat=="shoot"?champShootFile:(cat=="jump"?champJumpFile:champMoveFile);
+        if(string.IsNullOrEmpty(file)) file=champIdleFile;
+        if(!string.IsNullOrEmpty(file)) PlayChampClipFile(file,cat=="move"||cat=="idle");
+    }
+    static float[] QSlerp(float[] a,float[] b,float t){
+        if(a==null || a.Length<4) return b;
+        if(b==null || b.Length<4) return a;
+        if(t<=0f) return a; if(t>=1f) return b;
+        float ax=a[0],ay=a[1],az=a[2],aw=a[3], bx=b[0],by=b[1],bz=b[2],bw=b[3];
+        float dot=ax*bx+ay*by+az*bz+aw*bw;
+        if(dot<0f){ bx=-bx; by=-by; bz=-bz; bw=-bw; dot=-dot; }
+        if(dot>0.9995f){
+            float x=ax+(bx-ax)*t, y=ay+(by-ay)*t, z=az+(bz-az)*t, w=aw+(bw-aw)*t;
+            float l=(float)Math.Sqrt(x*x+y*y+z*z+w*w); if(l<1e-8f) l=1f;
+            return new[]{x/l,y/l,z/l,w/l};
+        }
+        float th=(float)Math.Acos(Math.Max(-1f,Math.Min(1f,dot)));
+        float s=(float)Math.Sin(th); if(Math.Abs(s)<1e-6f) return a;
+        float wa=(float)Math.Sin((1f-t)*th)/s, wb=(float)Math.Sin(t*th)/s;
+        return new[]{ax*wa+bx*wb, ay*wa+by*wb, az*wa+bz*wb, aw*wa+bw*wb};
+    }
+    void ApplyChampFrame(float frame){
+        if(model==null || model.Rig==null || champClip==null) return;
+        var rig=model.Rig; var clip=champClip; int n=rig.N;
+        if(n<=0 || rig.World==null) return;
+        var lq=new float[n][];
+        var lt=new float[n][];
+        for(int i=0;i<n;i++){
+            float[] bq=new float[]{rig.BindQ[i*4],rig.BindQ[i*4+1],rig.BindQ[i*4+2],rig.BindQ[i*4+3]};
+            lq[i]=bq;
+            lt[i]=new float[]{rig.Pos[i*3],rig.Pos[i*3+1],rig.Pos[i*3+2]};
+        }
+        // Static segment: absolute local rotations and translations.
+        for(int k=0;k<clip.StaticIdx.Length;k++){
+            int bi=clip.StaticIdx[k]; if(bi<0 || bi>=n || rig.Skip[bi]) continue;
+            lq[bi]=clip.StaticRot[k];
+        }
+        if(clip.StaticTIdx!=null && clip.StaticT!=null){
+            for(int k=0;k<clip.StaticTIdx.Length && k<clip.StaticT.Length;k++){
+                int bi=clip.StaticTIdx[k]; if(bi<0 || bi>=n || rig.Skip[bi]) continue;
+                lt[bi]=new float[]{clip.StaticT[k][0],clip.StaticT[k][1],clip.StaticT[k][2]};
+            }
+        }
+        // Dynamic segment: per-frame deltas on top of bind local rotation/translation,
+        // interpolated between neighbouring samples for smooth (non-stepped) playback.
+        float maxF=Math.Max(0,clip.SampleCount-1);
+        float ff=Math.Max(0f,Math.Min(maxF,frame));
+        int f0=(int)Math.Floor(ff); if(f0<0) f0=0; if(f0>=clip.SampleCount) f0=clip.SampleCount-1;
+        int f1=Math.Min(clip.SampleCount-1,f0+1); float ft=ff-f0; if(f1==f0) ft=0f;
+        if(clip.SampleCount>0 && clip.Frames!=null){
+            var row=clip.Frames[f0]; var row1=clip.Frames[f1];
+            for(int k=0;k<clip.DynIdx.Length && k<row.Length;k++){
+                int bi=clip.DynIdx[k]; if(bi<0 || bi>=n || rig.Skip[bi]) continue;
+                var bq=new float[]{rig.BindQ[bi*4],rig.BindQ[bi*4+1],rig.BindQ[bi*4+2],rig.BindQ[bi*4+3]};
+                float[] q0=row[k]; float[] q1=(row1!=null && k<row1.Length)?row1[k]:q0;
+                float[] dq=(ft>0.0001f)?QSlerp(q0,q1,ft):q0;
+                lq[bi]=QMul(bq,dq);
+            }
+        }
+        if(clip.TransFrames!=null && clip.DynTIdx!=null){
+            var trow=clip.TransFrames[f0]; var trow1=clip.TransFrames[f1];
+            for(int k=0;k<clip.DynTIdx.Length && k<trow.Length;k++){
+                int bi=clip.DynTIdx[k]; if(bi<0 || bi>=n || rig.Skip[bi]) continue;
+                float x=trow[k][0], y=trow[k][1], z=trow[k][2];
+                if(ft>0.0001f && trow1!=null && k<trow1.Length){ x+=(trow1[k][0]-x)*ft; y+=(trow1[k][1]-y)*ft; z+=(trow1[k][2]-z)*ft; }
+                lt[bi][0]+=x; lt[bi][1]+=y; lt[bi][2]+=z;
+            }
+        }
+        var world=new float[n][];
+        for(int i=0;i<n;i++){
+            var local=MatTR(lq[i],lt[i][0],lt[i][1],lt[i][2]);
+            int p=rig.Parent[i];
+            world[i]=(p>=0 && p<n && world[p]!=null)?MMul(world[p],local):local;
+        }
+        if(champSkin==null || champSkin.Length!=n) champSkin=new float[n][];
+        for(int i=0;i<n;i++) champSkin[i]=MMul(world[i],rig.BindInv[i]);
+        foreach(var srf in model.Surfaces){
+            if(srf.RestFlat==null || srf.VBone==null || srf.VWeight==null) continue;
+            int nv=srf.VWeight.Length/4;
+            for(int i=0;i<nv;i++){
+                if(i>=srf.Verts.Count) break;
+                float x=srf.RestFlat[i*3], y=srf.RestFlat[i*3+1], z=srf.RestFlat[i*3+2];
+                float ox=0f,oy=0f,oz=0f; float wsum=0f;
+                for(int k=0;k<4;k++){
+                    int wb=srf.VWeight[i*4+k]; if(wb==0) continue;
+                    int b=srf.VBone[i*4+k]; if(b<0 || b>=n) b=0;
+                    var mtx=champSkin[b]; float w=wb/255f; wsum+=w;
+                    ox+=w*(mtx[0]*x+mtx[1]*y+mtx[2]*z+mtx[3]);
+                    oy+=w*(mtx[4]*x+mtx[5]*y+mtx[6]*z+mtx[7]);
+                    oz+=w*(mtx[8]*x+mtx[9]*y+mtx[10]*z+mtx[11]);
+                }
+                if(wsum>1e-5f){ ox/=wsum; oy/=wsum; oz/=wsum; }
+                var v=srf.Verts[i]; v[0]=ox; v[1]=oy; v[2]=oz;
+            }
+            srf.ComputeNormals();
+        }
+        champLastFrame=f0;
+    }
+    void TickChampAnim(){
+        if(!champAnim || champClip==null || model==null) return;
+        if(!animPlaying) return;
+        double spd=Math.Max(0.05,(double)champAnimSpeed);
+        double dur=Math.Max(0.03,(double)champClip.Duration/spd);
+        double el=NowSeconds()-champClipStart;
+        if(el<0) el=0;
+        if(el>=dur){
+            if(champClipLoop) el=el%dur;
+            else {
+                if(!string.IsNullOrEmpty(champIdleFile) && champClipFile!=champIdleFile){ PlayChampClipFile(champIdleFile,true); return; }
+                el%=dur;
+            }
+        }
+        double pos=el*Math.Max(1f,champClip.Fps)*spd;
+        if(pos<0) pos=0;
+        double maxPos=Math.Max(0,champClip.SampleCount-1);
+        if(pos>maxPos) pos=maxPos;
+        double diff=champLastPos<0 ? 1.0 : Math.Abs(pos-champLastPos);
+        if(diff>0.0001){
+            champLastPos=pos;
+            ApplyChampFrame((float)pos);
+            glHost.Invalidate();
+        }
+    }
+    void InitAnim(){
+        try{
+            animCur = (model!=null)?model.Anim:null; clipCur=null; animDeltas=null; animVisible=null; clipIdleName=""; clipShootName=""; clipReloadSeq=null; reloadSeqIdx=0; playKind="idle"; animFrameNow=0f;
+            if(btnReload!=null) btnReload.Text="Reload"; if(btnFire!=null) btnFire.Text="Fire"; if(btnHit!=null) btnHit.Text="Hit";
+            if(InitChampAnim(model)) return;
+            if(animCur==null || animCur.Clips.Count==0) return;
+            clipIdleName=PickIdleClipName(); clipShootName=PickShootClipName(); clipReloadSeq=PickReloadClips();
+            bool doReload=startupReload; string doClip=startupAnimClip; startupReload=false; startupAnimClip="";
+            Log("ANIM READY "+(model!=null?model.Name:"")+" clips="+animCur.Clips.Count+" frames="+animCur.Frames+" idle="+(clipIdleName==""?"-":clipIdleName)+" shoot="+(clipShootName==""?"-":clipShootName)+" reload="+ReloadSeqLabel());
+            if(!string.IsNullOrEmpty(doClip)){
+                var sc=FindClipExact(doClip);
+                if(sc==null) foreach(var cc in animCur.Clips) if(cc.Name.IndexOf(doClip,StringComparison.OrdinalIgnoreCase)>=0){ sc=cc; break; }
+                if(sc!=null){ StartClip(sc,true,"custom"); EnsureAnimUpdated(); return; }
+            }
+            if(doReload){ ReloadWeapon(); EnsureAnimUpdated(); return; }
+            PlayIdleAnim(); EnsureAnimUpdated();
+        }catch(Exception ex){ Log("ANIM INIT ERR "+ex.Message); }
+    }
+    void EnsureAnimUpdated(){
+        try{
+            if(animCur==null || clipCur==null){ animDeltas=null; animVisible=null; return; }
+            for(int guard=0; guard<6; guard++){
+                double dur=Math.Max(0.05,(double)clipCur.Time); double el=NowSeconds()-clipStartTime; float u;
+                if(clipLoop) u=(float)((el % dur)/dur);
+                else if(el>=dur){
+                    if(playKind=="reload" && clipReloadSeq!=null && reloadSeqIdx+1<clipReloadSeq.Count){ reloadSeqIdx++; clipCur=clipReloadSeq[reloadSeqIdx]; clipStartTime=NowSeconds(); Log("ANIM RELOAD step="+clipCur.Name); continue; }
+                    if(playKind!="idle"){
+                        if(!string.IsNullOrEmpty(clipIdleName)){ var ic=FindClipExact(clipIdleName); if(ic!=null){ StartClip(ic,true,"idle"); continue; } }
+                        if(playKind=="shoot" || playKind=="reload" || playKind=="custom"){
+                            // no idle clip: return to bind pose
+                            clipCur=null; animDeltas=null; animVisible=null; playKind="idle"; return;
+                        }
+                    }
+                    u=1f;
+                } else u=(float)(el/dur);
+                animFrameNow=clipCur.Start+(clipCur.End-clipCur.Start)*u;
+                animDeltas=animCur.ComputeDeltas(animFrameNow); animVisible=animCur.Visible;
+                return;
+            }
+        }catch(Exception ex){ Log("ANIM TICK ERR "+ex.Message); }
+    }
+    bool AnimNodeVisible(Surface s){
+        if(animVisible==null || s==null || s.AnimNode<0 || s.AnimNode>=animVisible.Length) return true;
+        return animVisible[s.AnimNode];
+    }
+    void PushSurfaceAnim(Surface s){
+        if(animDeltas==null || s==null || s.AnimNode<0 || s.AnimNode>=animDeltas.Length) return;
+        var m=animDeltas[s.AnimNode]; if(m==null) return;
+        GL.glMultMatrixf(AnimMath.ToGl(m));
+    }
+    void TickAnim(){
+        try{
+            if(champAnim){ TickChampAnim(); UpdateAnimLabel(); return; }
+            EnsureAnimUpdated();
+            TickWeaponFx();
+            if(model!=null && wProfile!=null && wProfile.Kind!="melee"){
+                if(autoFire && burstLeft==0 && DateTime.UtcNow>=nextFire) FireWeapon();
+                UpdateAnimLabel();
+            }
+            if(model!=null && model.HasGauntletAnim()){
+                if(autoAttack){
+                    var now=DateTime.UtcNow;
+                    if((now-lastAutoHit).TotalSeconds >= 0.85){ lastAutoHit=now; TriggerHit(); }
+                }
+                UpdateAnimLabel();
+            }
+            if(!animPlaying || model==null || model.FrameCount<=1) return;
+            var now2=DateTime.UtcNow; double step = 1.0/Math.Max(1,animFps);
+            if((now2-animLast).TotalSeconds < step) return;
+            animLast = now2;
+            int next = (model.CurrentFrame + 1) % model.FrameCount;
+            model.SetFrame(next);
+            UpdateAnimLabel();
+        }catch{}
+    }
+    void ShowStandardPose(){
+        if(!champAnim || model==null) return;
+        animPlaying=false; champRestPose=true; champClip=null; champClipFile=""; champLastFrame=-1; champLastPos=-1;
+        if(btnAnimPlay!=null) btnAnimPlay.Text="Play";
+        foreach(var srf in model.Surfaces){
+            if(srf.RestFlat==null) continue;
+            int n=Math.Min(srf.Verts.Count, srf.RestFlat.Length/3);
+            for(int i=0;i<n;i++){ var v=srf.Verts[i]; v[0]=srf.RestFlat[i*3]; v[1]=srf.RestFlat[i*3+1]; v[2]=srf.RestFlat[i*3+2]; }
+            srf.ComputeNormals();
+        }
+        UpdateAnimLabel(); glHost.Invalidate();
+        Log("POSE rest (standard)");
+    }
+    void ToggleAnim(){
+        if(champAnim){
+            if(champRestPose || champClip==null){ string file=string.IsNullOrEmpty(champIdleFile)?champMoveFile:champIdleFile; if(!string.IsNullOrEmpty(file)) PlayChampClipFile(file,true); return; }
+            animPlaying=!animPlaying;
+            if(btnAnimPlay!=null) btnAnimPlay.Text = animPlaying?"Pause":"Play";
+            if(animPlaying && champClip!=null && champLastPos>=0) champClipStart=NowSeconds()-champLastPos/Math.Max(0.05, (double)Math.Max(1f,champClip.Fps)*champAnimSpeed);
+            else champClipStart=NowSeconds();
+            glHost.Invalidate(); return;
+        }
+        if(model!=null && wProfile!=null && wProfile.Kind!="melee"){
+            autoFire=!autoFire; if(btnAnimPlay!=null) btnAnimPlay.Text = autoFire?"Pause":"Play";
+            if(autoFire){ nextFire=DateTime.MinValue; FireWeapon(); }
+            glHost.Invalidate(); return;
+        }
+        if(model!=null && model.HasGauntletAnim() && model.FrameCount<=1){
+            autoAttack=!autoAttack; if(btnAnimPlay!=null) btnAnimPlay.Text = autoAttack?"Pause":"Play";
+            if(autoAttack){ lastAutoHit=DateTime.UtcNow; TriggerHit(); }
+            glHost.Invalidate(); return;
+        }
+        animPlaying=!animPlaying; if(btnAnimPlay!=null) btnAnimPlay.Text = animPlaying?"Pause":"Play"; animLast=DateTime.UtcNow;
+    }
+    void StepAnim(int delta){
+        if(champAnim){
+            if(champClip==null || champRestPose){ string file=string.IsNullOrEmpty(champIdleFile)?champMoveFile:champIdleFile; if(!string.IsNullOrEmpty(file)) PlayChampClipFile(file,true); }
+            if(champClip!=null){ animPlaying=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play"; int f=champLastFrame+delta; if(f<0) f=champClip.SampleCount-1; if(f>=champClip.SampleCount) f=0; champLastPos=f; ApplyChampFrame((float)f); UpdateAnimLabel(); glHost.Invalidate(); }
+            return;
+        }
+        if(model==null||model.FrameCount<=1) return; animPlaying=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play"; int f2=model.CurrentFrame+delta; if(f2<0) f2=model.FrameCount-1; if(f2>=model.FrameCount) f2=0; model.SetFrame(f2); UpdateAnimLabel(); glHost.Invalidate(); }
+    void UpdateAnimLabel(){ if(animLabel==null) return; if(model==null){ animLabel.Text="Frame 0/0"; return; } if(champAnim){ if(champRestPose || champClip==null){ animLabel.Text="Standard pose"; return; } string clipTxt=("Clip: "+champClipFile+"  f"+(champLastFrame+1)+"/"+champClip.SampleCount+" x"+champAnimSpeed.ToString("0.##")+(animPlaying?"":" (paused)")); animLabel.Text=clipTxt; return; } if(wProfile!=null && wProfile.Kind!="melee"){ string more = clipCur!=null ? (" | anim="+clipCur.Name+(playKind=="reload"?" (reload)":(playKind=="shoot"?" (fire)":""))) : ""; animLabel.Text = "Fire: "+wProfile.Kind + (autoFire?" (auto)":"") + (HitActive()?" | HIT":"") + more; if(playKind=="reload" && clipCur!=null) animLabel.Text += " f"+animFrameNow.ToString("0.#"); return; } if(model.HasGauntletAnim()){ animLabel.Text = "Gauntlet anim" + (autoAttack?" (auto hit)":"") + (HitActive()?" | HIT!":""); return; } animLabel.Text = "Frame "+(model.CurrentFrame+1)+"/"+model.FrameCount + (model.FrameCount>1?"":" (static)"); }
+
+    void RenderGL(){
+        if(hglrc==IntPtr.Zero) return;
+        if(!GL.wglMakeCurrent(hdc,hglrc)) return;
+        if(glHost.Width<10||glHost.Height<10) return;
+        SetupProjection();
+        GL.glViewport(0,0,Math.Max(1,glHost.ClientSize.Width),Math.Max(1,glHost.ClientSize.Height));
+        GL.glClearColor(0.12f,0.14f,0.16f,1f); GL.glClear(GL.COLOR_BUFFER_BIT|GL.DEPTH_BUFFER_BIT);
+        GL.glMatrixMode(GL.MODELVIEW); GL.glLoadIdentity();
+        float d = dist; if(float.IsNaN(d)||float.IsInfinity(d)||d<1) d=60f;
+        GL.glTranslatef(0,0,-d); GL.glRotatef(pitch,1,0,0); GL.glRotatef(yaw,0,1,0); GL.glTranslatef(panX,panY,0);
+        DrawGrid();
+        if(model!=null && model.Surfaces.Count>0){
+            var c=model.Center();
+            float r=model.Radius(); if(r<0.0001f) r=1f;
+            float target = 7.0f; // fit model inside grid
+            float sc = useOriginalScale ? 1f : (target / r);
+            GL.glPushMatrix();
+            GL.glScalef(sc,sc,sc);
+            GL.glTranslatef(-c[0],-c[1],-c[2]);
+            GL.glPushMatrix();
+            ApplyGunRecoil();
+            DrawModel();
+            DrawSurfaceFx();
+            GL.glPopMatrix();
+            DrawWeaponFx();
+            GL.glPopMatrix();
+        } else {
+            DrawPlaceholder();
+        }
+        Gdi.SwapBuffers(hdc);
+        fpsFrames++; var now=DateTime.UtcNow; var dt=(now-fpsLast).TotalSeconds; if(dt>=0.5){ fpsValue=fpsFrames/dt; fpsFrames=0; fpsLast=now; try{ var baseText=statusLabel.Text; int bar=baseText.IndexOf(" | FPS:"); if(bar>=0) baseText=baseText.Substring(0,bar); statusLabel.Text = baseText + " | FPS: " + fpsValue.ToString("0.0"); }catch{} }
+    }
+    bool ProjectToScreen(float[] v, float[] c, float sc, float d, int w, int h, out float sx, out float sy, out float ez){
+        float x=(v[0]-c[0])*sc+panX, y=(v[1]-c[1])*sc+panY, z=(v[2]-c[2])*sc;
+        double yr=yaw*Math.PI/180.0, pr=pitch*Math.PI/180.0;
+        float cy=(float)Math.Cos(yr), syw=(float)Math.Sin(yr);
+        float x1=x*cy+z*syw, z1=-x*syw+z*cy, y1=y;
+        float cp=(float)Math.Cos(pr), sp=(float)Math.Sin(pr);
+        float y2=y1*cp-z1*sp, z2=y1*sp+z1*cp-d;
+        ez=z2; sx=0; sy=0;
+        if(z2>=-0.05f) return false;
+        float aspect=w/(float)Math.Max(1,h);
+        float nx=(x1/(-z2))/(aspect*0.05f), ny=(y2/(-z2))/0.05f;
+        sx=(nx*0.5f+0.5f)*w; sy=(1f-(ny*0.5f+0.5f))*h;
+        return nx>=-1.06f && nx<=1.06f && ny>=-1.06f && ny<=1.06f;
+    }
+    void DrawScreenshotAnnotations(Bitmap bmp, int w, int h){
+        if(model==null) return;
+        try{
+            using(var g=Graphics.FromImage(bmp)){
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAlias;
+                string nm=model.Name??"";
+                string ru; string canon=CanonicalWeapon(nm, out ru);
+                bool isW=nm.StartsWith("wpn_",StringComparison.OrdinalIgnoreCase);
+                string title=isW ? (canon+" / "+ru) : nm;
+                int totalTris=0; foreach(var s in model.Surfaces) totalTris+=s.Tris.Count;
+                string view=isW ? (System.Text.RegularExpressions.Regex.IsMatch(nm,"_tp$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)?"third-person":"first-person") : (champAnim?"champion":"model");
+                string sub=nm+"  ·  "+view+"  ·  "+totalTris+" tris  ·  "+model.Surfaces.Count+" surfaces";
+                float ts=Math.Max(15f, w*0.021f), ss=Math.Max(10f, w*0.0115f), ms=Math.Max(10f, w*0.0105f);
+                using(var fT=new Font("Segoe UI",ts,FontStyle.Bold,GraphicsUnit.Pixel))
+                using(var fS=new Font("Segoe UI",ss,FontStyle.Regular,GraphicsUnit.Pixel))
+                using(var fM=new Font("Segoe UI",ms,FontStyle.Bold,GraphicsUnit.Pixel))
+                using(var bBg=new SolidBrush(Color.FromArgb(188,10,12,16)))
+                using(var bAcc=new SolidBrush(Color.FromArgb(240,88,188,255)))
+                using(var bTxt=new SolidBrush(Color.White))
+                using(var bSub=new SolidBrush(Color.FromArgb(220,224,230)))
+                using(var bLeg=new SolidBrush(Color.FromArgb(170,10,12,16)))
+                using(var pLine=new Pen(Color.FromArgb(230,88,188,255),2f))
+                using(var pDark=new Pen(Color.FromArgb(230,10,12,16),2f)){
+                    var szT=g.MeasureString(title,fT); var szS=g.MeasureString(sub,fS);
+                    float pw=Math.Max(szT.Width,szS.Width)+28f, ph=szT.Height+szS.Height+22f;
+                    g.FillRectangle(bBg,8,8,pw,ph); g.FillRectangle(bAcc,8,8,5,ph);
+                    g.DrawString(title,fT,bTxt,18,12); g.DrawString(sub,fS,bSub,19,12+szT.Height);
+                    // numbered markers for the largest visible surfaces
+                    var surfs=model.Surfaces.Where(s=>s!=null && s.Visible && !s.HitOnly && s.Verts.Count>0).OrderByDescending(s=>s.Tris.Count).Take(6).ToList();
+                    var c=model.Center(); float r=model.Radius(); if(r<0.0001f) r=1f; float sc=useOriginalScale?1f:(7.0f/r);
+                    double[] mv=new double[16], prj=new double[16], vpd=new double[4];
+                    GL.glGetDoublev(0x0BA6,mv); GL.glGetDoublev(0x0BA7,prj); GL.glGetDoublev(0x0BA2,vpd);
+                    float vx=(float)vpd[0], vy=(float)vpd[1], vw=(float)vpd[2], vh=(float)vpd[3]; if(vw<1f) vw=w; if(vh<1f) vh=h;
+                    var good=new List<Surface>(); var gx=new List<float>(); var gy=new List<float>();
+                    foreach(var s in surfs){
+                        float mnx=1e9f,mny=1e9f,mnz=1e9f,mxx=-1e9f,mxy=-1e9f,mxz=-1e9f;
+                        foreach(var v in s.Verts){ if(v[0]<mnx)mnx=v[0]; if(v[1]<mny)mny=v[1]; if(v[2]<mnz)mnz=v[2]; if(v[0]>mxx)mxx=v[0]; if(v[1]>mxy)mxy=v[1]; if(v[2]>mxz)mxz=v[2]; }
+                        double ox=((mnx+mxx)*0.5-c[0])*sc, oy=((mny+mxy)*0.5-c[1])*sc, oz=((mnz+mxz)*0.5-c[2])*sc;
+                        double ex=mv[0]*ox+mv[4]*oy+mv[8]*oz+mv[12], ey=mv[1]*ox+mv[5]*oy+mv[9]*oz+mv[13], ez=mv[2]*ox+mv[6]*oy+mv[10]*oz+mv[14], ew=mv[3]*ox+mv[7]*oy+mv[11]*oz+mv[15];
+                        double cx=prj[0]*ex+prj[4]*ey+prj[8]*ez+prj[12]*ew, cy=prj[1]*ex+prj[5]*ey+prj[9]*ez+prj[13]*ew, cw=prj[3]*ex+prj[7]*ey+prj[11]*ez+prj[15]*ew;
+                        if(cw<=1e-9) continue; float nx=(float)(cx/cw), ny=(float)(cy/cw);
+                        if(nx<-1.05f || nx>1.05f || ny<-1.05f || ny>1.05f) continue;
+                        float sx=vx+(nx*0.5f+0.5f)*vw; float sy=h-(vy+(ny*0.5f+0.5f)*vh);
+                        good.Add(s); gx.Add(sx); gy.Add(sy);
+                    }
+                    float mr=Math.Max(9f,w*0.0085f), rowH=Math.Max(17f,w*0.015f);
+                    for(int i=0;i<good.Count;i++){
+                        float x=gx[i], y=gy[i];
+                        g.FillEllipse(bAcc, x-mr, y-mr, mr*2, mr*2);
+                        g.DrawEllipse(pDark, x-mr, y-mr, mr*2, mr*2);
+                        string num=(i+1).ToString(); var nsz=g.MeasureString(num,fM);
+                        g.DrawString(num,fM,bTxt,x-nsz.Width*0.5f,y-nsz.Height*0.5f);
+                    }
+                    if(good.Count>0){
+                        var lines=new List<string>();
+                        for(int i=0;i<good.Count;i++){
+                            var s=good[i]; string sn=s.Name??""; if(sn.Length>44) sn=sn.Substring(0,41)+"...";
+                            string tx=s.TexName??""; if(tx.Length>34) tx=tx.Substring(0,31)+"...";
+                            lines.Add((i+1)+"  "+sn+(string.Equals(tx,sn,StringComparison.OrdinalIgnoreCase)||tx.Length==0?"":"  →  "+tx));
+                        }
+                        float lw=0; foreach(var ln in lines){ var sz=g.MeasureString(ln,fS); if(sz.Width>lw) lw=sz.Width; }
+                        float bw=lw+22f, bh=lines.Count*rowH+14f; float bx=8f, by=Math.Max(8f, h-bh-8f);
+                        g.FillRectangle(bLeg,bx,by,bw,bh); g.FillRectangle(bAcc,bx,by,4,bh);
+                        for(int i=0;i<lines.Count;i++) g.DrawString(lines[i],fS,bTxt,bx+12f,by+6f+i*rowH);
+                    }
+                    // small footer brand
+                    g.DrawString("ModelViewerNative",fS,bSub,w-g.MeasureString("ModelViewerNative",fS).Width-10f,8f);
+                }
+            }
+        }catch(Exception ex){ Log("SHOT ANNOT ERR "+ex.Message); }
+    }
+    void SaveScreenshot(string explicitPath=null){
+        try{
+            if(hglrc==IntPtr.Zero) return;
+            if(glHost.Width<10 || glHost.Height<10){ SetStatus("Nothing to capture"); return; }
+            int w=glHost.ClientSize.Width, h=glHost.ClientSize.Height;
+            GL.glReadBuffer(GL.FRONT);
+            SetupProjection(); RenderGL(); GL.glFinish(); GL.glFlush();
+            var px=new byte[w*h*4]; GL.glReadPixels(0,0,w,h,GL.RGBA,GL.UNSIGNED_BYTE,px);
+            string path=explicitPath;
+            if(string.IsNullOrEmpty(path)){
+                string dir=Path.Combine(exeDir,"screenshots"); Directory.CreateDirectory(dir);
+                string mn=(model!=null && !string.IsNullOrEmpty(model.Name))?SanitizeFileToken(model.Name):"view";
+                path=Path.Combine(dir,"screenshot_"+mn+"_"+DateTime.Now.ToString("yyyyMMdd_HHmmss_fff")+".png");
+            } else {
+                var pdir=Path.GetDirectoryName(path); if(!string.IsNullOrEmpty(pdir)) Directory.CreateDirectory(pdir);
+            }
+            using(var bmp=new Bitmap(w,h,PixelFormat.Format32bppArgb)){
+                var bd=bmp.LockBits(new Rectangle(0,0,w,h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                var row=new byte[w*4];
+                for(int y=0;y<h;y++){
+                    int sy=(h-1-y)*w*4;
+                    for(int x=0;x<w;x++){ row[x*4]=px[sy+x*4+2]; row[x*4+1]=px[sy+x*4+1]; row[x*4+2]=px[sy+x*4]; row[x*4+3]=255; }
+                    Marshal.Copy(row,0,new IntPtr(bd.Scan0.ToInt64()+y*bd.Stride), w*4);
+                }
+                bmp.UnlockBits(bd);
+                DrawScreenshotAnnotations(bmp,w,h);
+                bmp.Save(path, ImageFormat.Png);
+            }
+            Log("SCREENSHOT "+path); SetStatus("Screenshot saved: "+path);
+        }catch(Exception ex){ Log("SCREENSHOT ERR "+ex.Message); try{ SetStatus("Screenshot error: "+ex.Message); }catch{} }
+    }
+    void DrawGrid(){ GL.glBegin(GL.LINES); GL.glColor3f(0.25f,0.25f,0.28f); for(int i=-10;i<=10;i++){ GL.glVertex3f(i,0,-10); GL.glVertex3f(i,0,10); GL.glVertex3f(-10,0,i); GL.glVertex3f(10,0,i); } GL.glEnd(); }
+    void DrawPlaceholder(){ GL.glBegin(GL.TRIANGLES); GL.glColor3f(0.8f,0.3f,0.2f); GL.glVertex3f(0,1,0); GL.glColor3f(0.2f,0.7f,0.3f); GL.glVertex3f(-1,0,1); GL.glColor3f(0.2f,0.4f,0.9f); GL.glVertex3f(1,0,1); GL.glEnd(); }
+    void AttachCopyMenu(Control list, ContextMenuStrip existing=null){
+        try{
+            var cm = existing ?? new ContextMenuStrip();
+            var miCopy = new ToolStripMenuItem("Copy");
+            miCopy.Click += (ss,e)=>{
+                try{
+                    var lb = list as ListBox;
+                    string txt = (lb!=null && lb.SelectedItem!=null) ? Convert.ToString(lb.SelectedItem) : "";
+                    if(string.IsNullOrEmpty(txt)) return;
+                    try{ Clipboard.SetText(txt); }catch{ System.Threading.Thread.Sleep(40); Clipboard.SetText(txt); }
+                    Log("COPY "+txt); SetStatus("Copied: "+txt);
+                }catch(Exception ex){ Log("COPY ERR "+ex.Message); }
+            };
+            cm.Items.Add(miCopy);
+            if(existing==null) list.ContextMenuStrip = cm;
+            list.MouseDown += (ss,e)=>{
+                if(e.Button!=MouseButtons.Right) return;
+                var lb = list as ListBox; if(lb==null) return;
+                int idx = lb.IndexFromPoint(e.Location); if(idx>=0) lb.SelectedIndex=idx;
+            };
+        }catch(Exception ex){ Log("COPY MENU ERR "+ex.Message); }
+    }
+    void SetDoubleBuffered(Control c){ try{ typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(c,true,null); }catch{} foreach(Control ch in c.Controls) SetDoubleBuffered(ch); }
+    void MakeDraggable(Control panel, Control handle){
+        Point dragStart=Point.Empty; bool draggingPanel=false;
+        MouseEventHandler down = (s,e)=>{ if(e.Button==MouseButtons.Left){ draggingPanel=true; dragStart=handle.PointToScreen(e.Location); panel.BringToFront(); if(panel.Parent!=null) panel.Parent.Invalidate(); } };
+        MouseEventHandler move = (s,e)=>{ if(!draggingPanel) return; var cur=handle.PointToScreen(e.Location); var p=panel.Location; p.Offset(cur.X-dragStart.X, cur.Y-dragStart.Y); if(p.X<0) p.X=0; if(p.Y<30) p.Y=30; panel.Location=p; dragStart=cur; if(panel.Parent!=null) panel.Parent.Invalidate(); };
+        MouseEventHandler up = (s,e)=>{ draggingPanel=false; if(panel.Parent!=null) panel.Parent.Invalidate(); glHost.Invalidate(); };
+        Action<Control> hook = null;
+        hook = (c)=>{ c.MouseDown += down; c.MouseMove += move; c.MouseUp += up; foreach(Control ch in c.Controls) hook(ch); };
+        hook(handle);
+        handle.Cursor = Cursors.SizeAll;
+    }
+    void ApplyTheme(){
+        try{
+            this.BackColor = themeBg;
+            Action<Control> walk = null;
+            walk = (c)=>{
+                try{
+                    if(c is Button){ c.BackColor = themePanel; c.ForeColor = themeText; }
+                    else if(c is TextBox){ c.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24)); c.ForeColor = themeText; }
+                    else if(c is ListBox || c is CheckedListBox){ c.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24)); c.ForeColor = themeText; }
+                    else if(c is Label){ c.ForeColor = themeText; if(c.Font.Bold) c.ForeColor = (themeName=="Light"? Color.Black : Color.White); }
+                    else if(c is CheckBox){ c.ForeColor = themeText; c.BackColor = themePanel; }
+                    else if(c is Panel){ /* keep special panels? */ }
+                    foreach(Control ch in c.Controls) walk(ch);
+                }catch{}
+            };
+            // panels
+            left.BackColor = themeBg; bottom.BackColor = themeBg; detailsPanel.BackColor = themeBg;
+            if(toolsPanel!=null) toolsPanel.BackColor = themeBg;
+            if(skinsPanel!=null) skinsPanel.BackColor = themeBg;
+            if(accessoriesPanel!=null) accessoriesPanel.BackColor = themeBg;
+            // title bars
+            foreach(Control c in left.Controls) if(c is Panel && c.Height<=32) c.BackColor = themePanel;
+            foreach(Control c in bottom.Controls) if(c is Panel && c.Height<=32) c.BackColor = themePanel;
+            foreach(Control c in detailsPanel.Controls) if(c is Panel && c.Height<=32) c.BackColor = themePanel;
+            if(toolsPanel!=null) foreach(Control c in toolsPanel.Controls) if(c is Panel) c.BackColor = (c.Height<=32 ? themePanel : themeBg);
+            if(skinsPanel!=null) foreach(Control c in skinsPanel.Controls) if(c is Panel) c.BackColor = (c.Height<=32 ? themePanel : themeBg);
+            if(accessoriesPanel!=null) foreach(Control c in accessoriesPanel.Controls) if(c is Panel) c.BackColor = (c.Height<=32 ? themePanel : themeBg);
+            walk(this);
+            if(skinsList!=null){ skinsList.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24)); skinsList.ForeColor = themeText; }
+            logBox.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(12,14,18));
+            logBox.ForeColor = themeText;
+            details.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24));
+            details.ForeColor = themeText;
+            files.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24));
+            files.ForeColor = themeText;
+            variants.BackColor = (themeName=="Light"? Color.White : Color.FromArgb(18,20,24));
+            variants.ForeColor = themeText;
+            glHost.Invalidate();
+        }catch{}
+    }
+    void ShowSurfaceMenu(Point pt){
+        if(model==null) return;
+        var menu = new ContextMenuStrip();
+        var title = new ToolStripMenuItem(selectedSurface>=0 ? ("Surface #"+selectedSurface+" "+model.Surfaces[selectedSurface].Name) : "Model"); title.Enabled=false; menu.Items.Add(title);
+        menu.Items.Add(new ToolStripSeparator());
+        var hide = new ToolStripMenuItem("Hide/Show selected"); hide.Click+=(s,e)=>ToggleSelectedSurface(); menu.Items.Add(hide);
+        var tex = new ToolStripMenuItem("Choose texture..."); tex.Click+=(s,e)=>ChooseTextureForSelected(); menu.Items.Add(tex);
+        var skin = new ToolStripMenuItem("Apply .skin..."); skin.Click+=(s,e)=>ApplySkinDialog(); menu.Items.Add(skin);
+        var vars = new ToolStripMenuItem("Find QC variants/skins"); vars.Click+=(s,e)=>FindVariants(); menu.Items.Add(vars);
+        menu.Show(glHost, pt);
+    }
+    void ChooseTextureForSelected(){
+        if(model==null) return;
+        using(var d=new OpenFileDialog()){ d.Filter="Textures|*.png;*.jpg;*.jpeg;*.tga;*.dds|All|*.*"; d.InitialDirectory = Directory.Exists(qcBox.Text)?qcBox.Text:currentDir;
+            if(d.ShowDialog()!=DialogResult.OK) return;
+            var tex=LoadTexture(d.FileName); if(tex==0) return;
+            if(selectedSurface>=0 && selectedSurface<model.Surfaces.Count){ model.Surfaces[selectedSurface].TexId=tex; model.Surfaces[selectedSurface].TexName=Path.GetFileNameWithoutExtension(d.FileName); model.Surfaces[selectedSurface].NormalId=0; }
+            else { foreach(var srf in model.Surfaces){ srf.TexId=tex; srf.TexName=Path.GetFileNameWithoutExtension(d.FileName); srf.NormalId=0; } }
+            ResolveNormals(); FillDetails();
+            glHost.Invalidate(); SetStatus("Texture applied: "+d.FileName);
+        }
+    }
+    void ApplySkinDialog(){
+        using(var d=new OpenFileDialog()){ d.Filter="Skin|*.skin|All|*.*"; d.InitialDirectory = Directory.Exists(qcBox.Text)?qcBox.Text:currentDir;
+            if(d.ShowDialog()==DialogResult.OK) ApplySkinFile(d.FileName);
+        }
+    }
+    void PickAt(int mx,int my){
+        if(model==null || hglrc==IntPtr.Zero) return;
+        try{
+            // render pick colors in the same transform as RenderGL (including fit scale)
+            SetupProjection();
+            GL.glViewport(0,0,Math.Max(1,glHost.ClientSize.Width),Math.Max(1,glHost.ClientSize.Height));
+            GL.glClearColor(0,0,0,1); GL.glClear(GL.COLOR_BUFFER_BIT|GL.DEPTH_BUFFER_BIT);
+            GL.glMatrixMode(GL.MODELVIEW); GL.glLoadIdentity();
+            fUseProgram(0);
+            GL.glTranslatef(0,0,-dist); GL.glRotatef(pitch,1,0,0); GL.glRotatef(yaw,0,1,0); GL.glTranslatef(panX,panY,0);
+            var c=model.Center();
+            float pr=model.Radius(); if(pr<0.0001f) pr=1f;
+            float psc = useOriginalScale ? 1f : (7.0f / pr);
+            GL.glScalef(psc,psc,psc);
+            GL.glTranslatef(-c[0],-c[1],-c[2]);
+            GL.glDisable(GL.TEXTURE_2D);
+            for(int si=0; si<model.Surfaces.Count; si++){
+                var srf=model.Surfaces[si]; if(!srf.Visible) continue;
+                int id=si+1; float r=((id)&255)/255f; float g=((id>>8)&255)/255f; float b=((id>>16)&255)/255f;
+                GL.glColor3f(r,g,b);
+                GL.glBegin(GL.TRIANGLES);
+                foreach(var t in srf.Tris){ for(int k=0;k<3;k++){ int vi=t[k]; if(vi<0||vi>=srf.Verts.Count) continue; var v=srf.Verts[vi]; GL.glVertex3f(v[0],v[1],v[2]); } }
+                GL.glEnd();
+            }
+            GL.glFlush();
+            byte[] px=new byte[4];
+            int py = Math.Max(0, glHost.ClientSize.Height - my);
+            GL.glReadPixels(mx, py, 1, 1, GL.RGBA, GL.UNSIGNED_BYTE, px);
+            int picked = px[0] + (px[1]<<8) + (px[2]<<16) - 1;
+            if(picked>=0 && picked<model.Surfaces.Count){ selectedSurface=picked; FillDetails(); SetStatus("Selected surface #"+picked+" "+model.Surfaces[picked].Name); }
+            glHost.Invalidate();
+        }catch(Exception ex){ Log("PICK ERR "+ex); }
+    }
+    Random fxRand=new Random(1337); DateTime lastFxTick=DateTime.MinValue;
+    void InitWeaponFire(Model m){
+        try{
+            wProjs.Clear(); wBeams.Clear(); wFlashes.Clear(); wShells.Clear();
+            autoFire=false; burstLeft=0; nextFire=DateTime.MinValue; lastShot=DateTime.MinValue; weaponKick=0; lastFxTick=DateTime.MinValue;
+            if(m==null){ wProfile=null; return; }
+            modelR=Math.Max(0.0001f, m.Radius());
+            if(m.TagFlash!=null && m.TagFlash.Length>=3){
+                var tw=m.TagWeapon!=null && m.TagWeapon.Length>=3 ? m.TagWeapon : new float[]{0f,0f,0f};
+                float dx=m.TagFlash[0]-tw[0], dy=m.TagFlash[1]-tw[1], dz=m.TagFlash[2]-tw[2];
+                int tagAx=0; float best=Math.Abs(dx);
+                if(Math.Abs(dy)>best){ tagAx=1; best=Math.Abs(dy); }
+                if(Math.Abs(dz)>best){ tagAx=2; best=Math.Abs(dz); }
+                if(best<0.01f){
+                    float ex=m.MaxX-m.MinX, ey=m.MaxY-m.MinY, ez=m.MaxZ-m.MinZ;
+                    tagAx=0; float eb=ex; if(ey>eb){ tagAx=1; eb=ey; } if(ez>eb){ tagAx=2; eb=ez; }
+                    dx=1f; dy=0f; dz=0f;
+                }
+                weaponAxis=tagAx;
+                float dd=(tagAx==0?dx:(tagAx==1?dy:dz)); weaponDir=dd<0f?-1f:1f;
+                muzzleLocal=new float[]{m.TagFlash[0],m.TagFlash[1],m.TagFlash[2]};
+                wProfile=DetectWeaponProfile(m.Name??"");
+                Log("FIRE tag " + (m.Name??"") + " kind=" + wProfile.Kind + " axis=" + weaponAxis + " dir=" + weaponDir + " muzzle=" + muzzleLocal[0].ToString("0.###") + "," + muzzleLocal[1].ToString("0.###") + "," + muzzleLocal[2].ToString("0.###"));
+                return;
+            }
+            if(m.FireAxis>=0 && m.FireAxis<3 && m.FireMuzzle!=null && m.FireMuzzle.Length>=3){
+                weaponAxis=m.FireAxis; weaponDir=(m.FireDir>=0?1f:-1f); muzzleLocal=new float[]{m.FireMuzzle[0],m.FireMuzzle[1],m.FireMuzzle[2]};
+                wProfile=DetectWeaponProfile(m.Name??"");
+                Log("FIRE profile "+(m.Name??"")+" kind="+wProfile.Kind+" interval="+wProfile.Interval+" axis="+weaponAxis+" dir="+weaponDir+" muzzle="+muzzleLocal[0].ToString("0.###")+","+muzzleLocal[1].ToString("0.###")+","+muzzleLocal[2].ToString("0.###")+" model="+(wProfile.Model??"-")+" ms="+wProfile.ModelScale+" spin="+wProfile.Spin+" s="+modelR.ToString("0.###"));
+                return;
+            }
+            float[] mn={m.MinX,m.MinY,m.MinZ}, mx={m.MaxX,m.MaxY,m.MaxZ};
+            int ax=0; for(int i=1;i<3;i++) if(mx[i]-mn[i] > mx[ax]-mn[ax]) ax=i;
+            weaponAxis=ax;
+            float loCut=mn[ax]+(mx[ax]-mn[ax])*0.10f, hiCut=mx[ax]-(mx[ax]-mn[ax])*0.10f;
+            double cenX=0,cenY=0,cenZ=0; int total=0, loN=0, hiN=0;
+            float[] loMin={1e9f,1e9f,1e9f}, loMax={-1e9f,-1e9f,-1e9f}, hiMin={1e9f,1e9f,1e9f}, hiMax={-1e9f,-1e9f,-1e9f};
+            double loSX=0,loSY=0,loSZ=0,hiSX=0,hiSY=0,hiSZ=0;
+            foreach(var s in m.Surfaces) foreach(var v in s.Verts){
+                cenX+=v[0]; cenY+=v[1]; cenZ+=v[2]; total++;
+                if(v[ax]<=loCut){ loN++; loSX+=v[0];loSY+=v[1];loSZ+=v[2]; for(int k=0;k<3;k++){ if(v[k]<loMin[k])loMin[k]=v[k]; if(v[k]>loMax[k])loMax[k]=v[k]; } }
+                if(v[ax]>=hiCut){ hiN++; hiSX+=v[0];hiSY+=v[1];hiSZ+=v[2]; for(int k=0;k<3;k++){ if(v[k]<hiMin[k])hiMin[k]=v[k]; if(v[k]>hiMax[k])hiMax[k]=v[k]; } }
+            }
+            if(total>0){ cenX/=total; cenY/=total; cenZ/=total; }
+            float centerX=(mn[0]+mx[0])*0.5f, centerY=(mn[1]+mx[1])*0.5f, centerZ=(mn[2]+mx[2])*0.5f;
+            double loArea=1, hiArea=1;
+            for(int k=0;k<3;k++) if(k!=ax){
+                loArea *= Math.Max(0.0001, loMax[k]-loMin[k]);
+                hiArea *= Math.Max(0.0001, hiMax[k]-hiMin[k]);
+            }
+            int dir=1;
+            if(loN>4 && hiN>4 && loArea < hiArea*0.72) dir=-1;
+            else if(loN>4 && hiN>4 && hiArea < loArea*0.72) dir=1;
+            else {
+                double cAxis = ax==0?centerX:(ax==1?centerY:centerZ);
+                double gAxis = ax==0?cenX:(ax==1?cenY:cenZ);
+                dir = (cAxis-gAxis)>=0 ? 1 : -1;
+            }
+            weaponDir=dir;
+            bool useLo=dir<0;
+            float[] mu={centerX,centerY,centerZ};
+            int nn=useLo?loN:hiN;
+            if(nn>0){
+                mu[0]=(float)((useLo?loSX:hiSX)/nn); mu[1]=(float)((useLo?loSY:hiSY)/nn); mu[2]=(float)((useLo?loSZ:hiSZ)/nn);
+            }
+            mu[ax]=useLo?mn[ax]:mx[ax];
+            muzzleLocal=mu;
+            wProfile=DetectWeaponProfile(m.Name??"");
+            Log("FIRE profile "+(m.Name??"")+" kind="+wProfile.Kind+" interval="+wProfile.Interval+" axis="+weaponAxis+" dir="+weaponDir+" muzzle="+mu[0].ToString("0.###")+","+mu[1].ToString("0.###")+","+mu[2].ToString("0.###")+" model="+(wProfile.Model??"-")+" ms="+wProfile.ModelScale+" spin="+wProfile.Spin+" s="+modelR.ToString("0.###"));
+        }catch(Exception ex){ Log("FIRE INIT ERR "+ex.Message); wProfile=null; }
+    }
+    WProfile DetectWeaponProfile(string name){
+        string n=(name??"").ToLowerInvariant();
+        var p=new WProfile();
+        if(n.Contains("gauntlet")||n.Contains("shambler_hand")||n.Contains("berserk")){ p.Kind="melee"; p.Interval=0.7f; return p; }
+        if(n.Contains("rail")){
+            p.Kind="rail"; p.Interval=0.62f; p.Recoil=2.2f; p.R=0.35f; p.G=0.8f; p.B=1f;
+            if(n.Contains("organic")){ p.R=0.4f;p.G=1f;p.B=0.55f; }
+            if(n.Contains("blackgreen")){ p.R=0.45f;p.G=1f;p.B=0.4f; }
+            if(n.Contains("valentine")){ p.R=1f;p.G=0.45f;p.B=0.75f; }
+            if(n.Contains("q1")){ p.R=0.6f;p.G=0.85f;p.B=1f; }
+            if(n.Contains("quakes")){ p.R=0.85f;p.G=0.55f;p.B=1f; }
+            return p;
+        }
+        if(n.Contains("lightning")||n.Contains("lightgun")||n.Contains("thunderbolt")){
+            p.Kind="beam"; p.Interval=0.075f; p.Life=0.09f; p.Recoil=0.35f; p.R=0.55f;p.G=0.82f;p.B=1f;
+            if(n.Contains("valentine")){ p.R=1f;p.G=0.5f;p.B=0.8f; }
+            if(n.Contains("archaic")){ p.R=0.95f;p.G=0.8f;p.B=0.45f; }
+            if(n.Contains("organic")){ p.R=0.5f;p.G=0.95f;p.B=0.65f; }
+            if(n.Contains("quake2_lightgun")){ p.R=0.45f;p.G=0.8f;p.B=1f; }
+            return p;
+        }
+        if(n.Contains("bfg")){
+            p.Kind="bfg"; p.Interval=0.8f; p.Speed=3.0f; p.Size=0.23f; p.Recoil=2.0f; p.R=0.35f;p.G=1f;p.B=0.35f;
+            if(n.Contains("q2")){ p.Model="wpn_rocket_q2bfg"; p.R=0.3f;p.G=0.95f;p.B=0.45f; } else { p.Model="wpn_rocket_q3bfg"; }
+            p.ModelScale=0.55f; p.Spin=120f; p.Pulse=0.20f; p.PulseRate=10f; p.Life=0.34f;
+            return p;
+        }
+        if(n.Contains("darkmatter")||n.Contains("disruptor")){
+            p.Kind="orb"; p.Interval=0.55f; p.Speed=5.0f; p.Size=0.16f; p.Recoil=1.5f; p.R=0.72f;p.G=0.35f;p.B=1f;
+            if(n.Contains("disruptor")){ p.Model="wpn_rocket_disruptor"; p.ModelScale=0.32f; p.R=0.45f;p.G=0.9f;p.B=1f; p.Speed=5.4f; }
+            else { p.Model="wpn_rocket_darkmatter"; p.ModelScale=0.44f; p.Speed=4.6f; }
+            p.Spin=160f; p.Pulse=0.22f; p.PulseRate=9f; p.Life=0.25f;
+            return p;
+        }
+        if(n.Contains("iceball")||n.Contains("rl_ice")){
+            p.Kind="ice"; p.Interval=0.55f; p.Speed=4.3f; p.Size=0.17f; p.Recoil=2.0f; p.R=0.55f;p.G=0.85f;p.B=1f;
+            p.Model="wpn_rocket_ice"; p.ModelScale=0.32f; p.Spin=150f; p.Pulse=0.12f; p.PulseRate=8f; p.Life=0.24f;
+            return p;
+        }
+        if(n.Contains("ice_gun")||n.Contains("icegun")||n.Contains("frozen_gun")){
+            p.Kind="ice"; p.Interval=0.3f; p.Speed=5.2f; p.Size=0.13f; p.R=0.55f;p.G=0.9f;p.B=1f;
+            p.Model="wpn_nail_ice"; p.ModelScale=0.22f; p.Spin=280f; p.Pulse=0.16f; p.PulseRate=9f; p.Life=0.18f;
+            return p;
+        }
+        if(n.Contains("water")||n.Contains("bubble")||n.Contains("balloon")){
+            p.Kind="water"; p.Interval=0.12f; p.Speed=5.0f; p.Size=0.12f; p.Gravity=2.2f; p.R=0.35f;p.G=0.7f;p.B=1f;
+            p.Model="wpn_nail_bubble"; p.ModelScale=0.16f; p.Spin=180f; p.Pulse=0.16f; p.PulseRate=11f; p.Life=0.17f;
+            if(n.Contains("balloon")){ p.Interval=0.6f; p.Size=0.18f; p.Speed=4.6f; p.Gravity=2.4f; p.Model="wpn_waterballoon_pjl"; p.ModelScale=0.27f; p.Spin=130f; p.Pulse=0.05f; p.Life=0.26f; }
+            if(n.Contains("launcher")){ p.Interval=0.6f; p.Size=0.18f; p.Speed=4.4f; p.Gravity=2.5f; p.Model="wpn_waterballoon_pjl"; p.ModelScale=0.27f; p.Spin=130f; p.Pulse=0.05f; p.Life=0.26f; }
+            if(n.Contains("bubble")){ p.Interval=0.11f; p.Speed=5.2f; p.Gravity=1.4f; p.R=0.75f;p.G=0.95f;p.B=1f; p.Model="wpn_nail_bubble"; p.ModelScale=0.21f; p.Spin=210f; p.Pulse=0.22f; p.Life=0.20f; }
+            if(n.Contains("water_gun")||n.Contains("waterjet")){ p.Interval=0.055f; p.Speed=7.6f; p.Gravity=0.7f; p.Size=0.085f; p.R=0.45f;p.G=0.8f;p.B=1f; p.Model="wpn_nail_bubble"; p.ModelScale=0.095f; p.Spin=340f; p.Pulse=0.25f; p.PulseRate=16f; p.Life=0.13f; }
+            return p;
+        }
+        if(n.Contains("crossbow")){
+            p.Kind="arrow"; p.Interval=0.65f; p.Speed=8.0f; p.Size=0.09f; p.R=1f;p.G=0.78f;p.B=0.5f;
+            p.Model="wpn_nail_flechette"; p.ModelScale=0.34f; p.Spin=560f; p.Pulse=0.04f; p.Life=0.15f;
+            return p;
+        }
+        if(n.Contains("napalm")){
+            p.Kind="flame"; p.Interval=0.65f; p.Speed=4.2f; p.Gravity=1.4f; p.Size=0.17f; p.Recoil=1.2f; p.R=1f;p.G=0.5f;p.B=0.12f;
+            p.Model="wpn_bolt_napalm"; p.ModelScale=0.26f; p.Spin=190f; p.Pulse=0.26f; p.PulseRate=13f; p.Life=0.24f;
+            return p;
+        }
+        if(n.Contains("organic_gun")){
+            p.Kind="nail"; p.Interval=0.17f; p.Speed=7.6f; p.Size=0.075f; p.Recoil=0.55f; p.R=0.8f;p.G=1f;p.B=0.45f;
+            p.Model="wpn_nail_organic"; p.ModelScale=0.30f; p.Spin=420f; p.Pulse=0.12f; p.Life=0.12f;
+            return p;
+        }
+        if(n.Contains("rocket")||n.Contains("_rl")||n.Contains("n72")||n.Contains("rocketlauncher")){
+            p.Kind="rocket"; p.Interval=0.55f; p.Speed=4.6f; p.Size=0.16f; p.Recoil=2.4f; p.R=1f;p.G=0.55f;p.B=0.2f;
+            p.Model="wpn_rocket"; p.ModelScale=0.50f; p.Spin=42f; p.Pulse=0.04f; p.PulseRate=7f; p.Life=0.28f;
+            if(n.Contains("darkmatter")){ p.R=0.7f;p.G=0.3f;p.B=1f;p.Speed=4.0f; p.Model="wpn_rocket_darkmatter"; p.ModelScale=0.42f; p.Spin=150f; p.Pulse=0.2f; }
+            if(n.Contains("disruptor")){ p.R=0.5f;p.G=0.9f;p.B=1f; p.Model="wpn_rocket_disruptor"; p.ModelScale=0.32f; p.Spin=120f; p.Pulse=0.2f; }
+            if(n.Contains("organic")){ p.Model="wpn_rocket_organic"; p.ModelScale=0.38f; p.Spin=55f; p.Pulse=0.08f; }
+            if(n.Contains("ice")){ p.R=0.55f;p.G=0.85f;p.B=1f; p.Model="wpn_rocket_ice"; p.ModelScale=0.32f; p.Spin=150f; p.Pulse=0.12f; }
+            if(n.Contains("water")){ p.R=0.35f;p.G=0.65f;p.B=1f; p.Model="wpn_rocket_water"; p.ModelScale=0.27f; p.Spin=80f; p.Pulse=0.15f; }
+            if(n.Contains("heart")){ p.R=1f;p.G=0.35f;p.B=0.55f; p.Model="wpn_rocket_heart"; p.ModelScale=0.31f; p.Spin=100f; p.Pulse=0.10f; }
+            if(n.Contains("ion")){ p.R=0.4f;p.G=1f;p.B=0.8f; p.Model="wpn_rocket_ion"; p.ModelScale=0.30f; p.Spin=60f; }
+            if(n.Contains("twitch")||n.Contains("launcher_04")){ p.R=1f;p.G=0.45f;p.B=0.85f; }
+            if(n.Contains("qc2019")||n.Contains("launcher_06")){ p.R=0.55f;p.G=0.9f;p.B=1f; }
+            if(n.Contains("q2_rocket")||n.Contains("launcher_05")){ p.R=0.6f;p.G=0.8f;p.B=1f; }
+            if(n.Contains("n72")||n.Contains("etqw")){ p.R=1f;p.G=0.72f;p.B=0.3f; }
+            return p;
+        }
+        if(n.Contains("tribolt")){
+            p.Kind="tribolt"; p.Interval=0.65f; p.Burst=3; p.BurstGap=0.07f; p.Speed=3.4f; p.Gravity=4.0f; p.Size=0.12f; p.Recoil=1.5f; p.R=1f;p.G=0.62f;p.B=0.3f;
+            p.Model="wpn_lagbolt_pjl"; p.ModelScale=0.24f; p.Spin=430f; p.Pulse=0.10f; p.PulseRate=12f; p.Life=0.32f;
+            if(n.Contains("q4")){ p.R=0.6f;p.G=0.9f;p.B=1f; }
+            if(n.Contains("tribolt_02")){ p.R=0.65f;p.G=1f;p.B=0.45f; }
+            if(n.Contains("tribolt_03")){ p.R=1f;p.G=0.45f;p.B=0.75f; }
+            if(n.Contains("tribolt_qc")){ p.R=0.95f;p.G=0.85f;p.B=0.4f; }
+            return p;
+        }
+        if(n.Contains("grenade")){
+            p.Kind="grenade"; p.Interval=0.55f; p.Speed=3.0f; p.Gravity=4.4f; p.Size=0.13f; p.Recoil=1.3f; p.R=0.85f;p.G=0.85f;p.B=0.4f;
+            p.Model="wpn_swarm_grenade_profile"; p.ModelScale=0.24f; p.Spin=300f; p.Pulse=0.08f; p.PulseRate=8f; p.Life=0.36f;
+            if(n.Contains("q1")){ p.R=0.55f;p.G=0.95f;p.B=0.45f; }
+            return p;
+        }
+        if(n.Contains("plasma")||n.Contains("hyperblaster")||n.Contains("phalanx")||n.Contains("armagon")||n.Contains("blaster")||n.Contains("strogg_pistol")||n.Contains("pistol")||n.Contains("nailgun_06")){
+            p.Kind="plasma"; p.Interval=0.12f; p.Speed=6.5f; p.Size=0.10f; p.Recoil=0.6f; p.R=0.45f;p.G=0.8f;p.B=1f;
+            p.Model="wpn_nail_plasma"; p.ModelScale=0.30f; p.Spin=520f; p.Pulse=0.18f; p.PulseRate=14f; p.Life=0.17f;
+            if(n.Contains("phalanx")){ p.Kind="orb"; p.Interval=0.5f; p.Speed=4.8f; p.Size=0.16f; p.R=1f;p.G=0.6f;p.B=0.2f; p.Recoil=1.4f; p.Model="wpn_nail_plasma"; p.ModelScale=0.36f; p.Pulse=0.22f; p.Spin=130f; p.Life=0.24f; }
+            if(n.Contains("armagon")){ p.Interval=0.30f;p.R=1f;p.G=0.3f;p.B=0.25f;p.Size=0.12f;p.Speed=7.5f; p.Model="wpn_nail_laser_bolt"; p.ModelScale=0.30f; p.Spin=640f; p.Pulse=0.2f; }
+            if(n.Contains("q2_blaster")||n.Contains("q2_blaster")){ p.Interval=0.22f;p.Speed=6.5f;p.R=0.35f;p.G=0.7f;p.B=1f; p.Model="wpn_nail_plasma"; p.ModelScale=0.24f; }
+            if(n.Contains("quake4_pistol")){ p.Interval=0.28f;p.Speed=7.0f;p.R=0.55f;p.G=0.85f;p.B=1f; p.Model="wpn_nail_laser_bolt"; p.ModelScale=0.24f; p.Spin=560f; }
+            if(n.Contains("q3_plasmagun")||n.Contains("nailgun_06")){ p.R=0.35f;p.G=0.75f;p.B=1f;p.Interval=0.1f; p.ModelScale=0.32f; }
+            if(n.Contains("strogg_pistol")){ p.Interval=0.32f;p.R=0.5f;p.G=0.85f;p.B=1f;p.Speed=7.2f; p.Model="wpn_nail_laser_bolt"; p.ModelScale=0.24f; p.Spin=560f; }
+            if(n.Contains("hyperblaster")){ p.Interval=0.09f;p.Speed=7.5f;p.R=0.45f;p.G=0.65f;p.B=1f;
+                if(n.Contains("q2")){ p.Model="wpn_nail_hyperbolt_q2"; p.R=0.3f;p.G=0.78f;p.B=1f; p.ModelScale=0.25f; } else { p.Model="wpn_nail_hyperbolt"; p.ModelScale=0.27f; }
+                p.Spin=640f; p.Pulse=0.22f; p.PulseRate=16f; }
+            return p;
+        }
+        if(n.Contains("shotgun")||n.Contains("supper_shotgun")||n.Contains("super_shotgun")||n.Contains("n22_shotgun")){
+            p.Kind="shotgun"; p.Interval=0.5f; p.Size=0.18f; p.Recoil=2.8f; p.Pump=true; p.Shells=true; p.R=1f;p.G=0.78f;p.B=0.38f; p.Pellets=9;
+            if(n.Contains("q2_shotgun")||n.Contains("quake2_shotgun")){ p.Interval=0.45f;p.R=0.85f;p.G=0.7f;p.B=0.45f; p.Pellets=11; }
+            if(n.Contains("q4_supper")){ p.R=0.75f;p.G=0.85f;p.B=1f; p.Pellets=12; }
+            if(n.Contains("q3_shotgun")||n.Contains("q3_arena")){ p.R=0.8f;p.G=0.92f;p.B=1f; p.Pellets=11; }
+            if(n.Contains("n22")){ p.R=1f;p.G=0.72f;p.B=0.32f; p.Pellets=10; }
+            if(n.Contains("qc2026")){ p.R=0.65f;p.G=0.9f;p.B=1f; p.Pellets=10; }
+            return p;
+        }
+        if(n.Contains("nail")){
+            p.Kind="nail"; p.Interval=0.085f; p.Speed=8.5f; p.Size=0.055f; p.Recoil=0.45f; p.R=0.75f;p.G=0.85f;p.B=1f;
+            p.Model="wpn_nail"; p.ModelScale=0.32f; p.Spin=520f; p.Pulse=0.06f; p.Life=0.11f;
+            if(n.Contains("plasma")){ p.R=0.45f;p.G=0.85f;p.B=1f;p.Speed=6.5f;p.Size=0.09f; p.Model="wpn_nail_plasma"; p.ModelScale=0.26f; p.Spin=560f; p.Pulse=0.18f; }
+            if(n.Contains("ice")){ p.R=0.55f;p.G=0.9f;p.B=1f; p.Model="wpn_nail_ice"; p.ModelScale=0.22f; p.Spin=300f; }
+            if(n.Contains("organic")){ p.R=0.85f;p.G=1f;p.B=0.5f; p.Model="wpn_nail_organic"; p.ModelScale=0.32f; }
+            if(n.Contains("flechette")){ p.Speed=9.5f;p.R=1f;p.G=0.85f;p.B=0.5f; p.Model="wpn_nail_flechette"; p.ModelScale=0.34f; p.Spin=560f; }
+            if(n.Contains("laser")){ p.Kind="plasma";p.R=1f;p.G=0.3f;p.B=0.25f;p.Interval=0.12f; p.Model="wpn_nail_laser_bolt"; p.ModelScale=0.30f; p.Spin=600f; p.Pulse=0.2f; }
+            if(n.Contains("bubble")){ p.Kind="water";p.R=0.75f;p.G=0.95f;p.B=1f; p.Model="wpn_nail_bubble"; p.ModelScale=0.26f; p.Spin=200f; }
+            if(n.Contains("qc2026")){ p.R=0.5f;p.G=0.9f;p.B=1f; }
+            if(n.Contains("qc_2022")){ p.R=0.9f;p.G=0.75f;p.B=1f; }
+            return p;
+        }
+        if(n.Contains("machine")||n.Contains("chaingun")||n.Contains("vulkan")||n.Contains("hmg")||n.Contains("heavymachine")||n.Contains("n80")){
+            p.Kind="mg"; p.Interval=0.075f; p.Size=0.12f; p.Shells=true; p.Recoil=0.55f; p.R=1f;p.G=0.85f;p.B=0.5f;
+            if(n.Contains("chaingun")||n.Contains("vulkan")||n.Contains("hmg")||n.Contains("heavymachine")){ p.Interval=0.055f;p.Recoil=0.7f;p.Size=0.15f; p.R=1f;p.G=0.62f;p.B=0.3f; }
+            if(n.Contains("q2_machine")){ p.R=0.9f;p.G=0.8f;p.B=0.6f; }
+            if(n.Contains("n80")||n.Contains("etqw")){ p.R=1f;p.G=0.7f;p.B=0.32f; }
+            if(n.Contains("qc2026")){ p.R=0.6f;p.G=0.85f;p.B=1f; }
+            return p;
+        }
+        if(n.Contains("ripper")){ p.Kind="bullet"; p.Interval=0.10f; p.Size=0.075f; p.Recoil=0.65f; p.Speed=9f; p.R=1f;p.G=0.35f;p.B=0.75f; p.Shells=true; return p; }
+        if(n.Contains("etf_rifile")||n.Contains("etf_rifle")){ p.Kind="bullet"; p.Interval=0.09f; p.Size=0.075f; p.Recoil=0.6f; p.Speed=9f; p.R=1f;p.G=0.7f;p.B=0.35f; p.Shells=true; return p; }
+        if(n.Contains("zap")){ p.Kind="beam"; p.Interval=0.1f; p.R=0.6f;p.G=0.8f;p.B=1f; return p; }
+        p.Kind="bullet"; p.Interval=0.25f; p.Size=0.08f; p.Recoil=0.7f; p.Speed=7f; p.R=1f;p.G=0.85f;p.B=0.45f; return p;
+    }
+    float[] FwdVec(){ var f=new float[3]; f[weaponAxis]=weaponDir; return f; }
+    float[] UpVec(){ if(weaponAxis!=1) return new float[]{0,1,0}; return new float[]{0,0,1}; }
+    float RandR(float a,float b){ return a+(float)fxRand.NextDouble()*(b-a); }
+    void AddFlash(float x,float y,float z,float life,float size,float r,float g,float b,string kind){
+        wFlashes.Add(new WFxFlash{X=x,Y=y,Z=z,Life=life,Size=size,R=r,G=g,B=b,Kind=kind});
+    }
+    void AddBeam(float x1,float y1,float z1,float x2,float y2,float z2,string kind,float life,float width,float r,float g,float b){
+        wBeams.Add(new WFxBeam{X1=x1,Y1=y1,Z1=z1,X2=x2,Y2=y2,Z2=z2,Kind=kind,Life=life,Width=width,R=r,G=g,B=b,Seed=RandR(0f,100f)});
+    }
+    void FireWeapon(){
+        if(champAnim){ PlayChampCategory("shoot"); UpdateAnimLabel(); return; }
+        try{
+            if(model==null) return;
+            if(wProfile==null) InitWeaponFire(model);
+            if(wProfile==null) return;
+            if(wProfile.Kind=="melee"){ TriggerHit(); lastShot=DateTime.UtcNow; return; }
+            var now=DateTime.UtcNow;
+            if(now < nextFire) return;
+            PlayShootAnim();
+            nextFire=now.AddSeconds(Math.Max(0.03f,wProfile.Interval));
+            lastShot=now;
+            burstLeft=Math.Max(0,wProfile.Burst-1);
+            burstNext=(now-animStart).TotalSeconds + wProfile.BurstGap;
+            SpawnShot(0);
+        }catch(Exception ex){ Log("FIRE ERR "+ex.Message); }
+    }
+    void SpawnShell(float[] mu,float[] f,float[] side,float[] up){
+        float mr=modelR;
+        for(int s=0;s<(wProfile.Kind=="shotgun"?2:1);s++){
+            float sx=mu[0]-f[0]*mr*0.12f + side[0]*mr*(s==0?0.045f:-0.045f);
+            float sy=mu[1]-f[1]*mr*0.12f + side[1]*mr*(s==0?0.045f:-0.045f);
+            float sz=mu[2]-f[2]*mr*0.12f + side[2]*mr*(s==0?0.045f:-0.045f);
+            float sxv=RandR(0.9f,1.7f)*(s==0?1f:-1f), syv=RandR(0.7f,1.3f);
+            wShells.Add(new WFxShell{
+                X=sx,Y=sy,Z=sz,
+                VX=side[0]*sxv*mr+up[0]*syv*mr-f[0]*0.35f*mr,
+                VY=side[1]*sxv*mr+up[1]*syv*mr-f[1]*0.35f*mr,
+                VZ=side[2]*sxv*mr+up[2]*syv*mr-f[2]*0.35f*mr,
+                AX=-up[0]*mr*4.5f, AY=-up[1]*mr*4.5f, AZ=-up[2]*mr*4.5f,
+                Life=RandR(0.65f,0.9f), Rot=RandR(0f,6.28f), RotSpeed=RandR(9f,18f)
+            });
+        }
+    }
+    void SpawnShot(int burstIdx){
+        var p=wProfile; float mr=modelR; float[] f=FwdVec(); float[] mu=muzzleLocal; float[] up=UpVec();
+        int ax1=(weaponAxis+1)%3, ax2=(weaponAxis+2)%3;
+        float[] perp1={0,0,0}, perp2={0,0,0}; perp1[ax1]=1; perp2[ax2]=1;
+        float mx=mu[0]+f[0]*mr*0.02f, my=mu[1]+f[1]*mr*0.02f, mz=mu[2]+f[2]*mr*0.02f;
+        float[] side = weaponAxis==2 ? new float[]{1,0,0} : (weaponAxis==0 ? new float[]{0,0,1} : new float[]{1,0,0});
+        string k=p.Kind;
+        float fsize=mr*Math.Max(0.045f, p.Size*0.5f+0.045f);
+        AddFlash(mx,my,mz,0.065f,fsize,p.R,p.G,p.B,"muzzle");
+        if(p.Shells) SpawnShell(mu,f,side,up);
+        if(k=="beam"){
+            float dx=RandR(-0.05f,0.05f)*mr, dy=RandR(-0.05f,0.05f)*mr, dz=RandR(-0.05f,0.05f)*mr;
+            float tx=mx+f[0]*mr*0.80f+dx, ty=my+f[1]*mr*0.80f+dy, tz=mz+f[2]*mr*0.80f+dz;
+            AddBeam(mx,my,mz,tx,ty,tz,"lightning",0.09f,mr*0.028f,p.R,p.G,p.B);
+            AddFlash(tx,ty,tz,0.08f,mr*0.07f,p.R,p.G,p.B,"explosion");
+            return;
+        }
+        if(k=="rail"){
+            float tx=mx+f[0]*mr*1.0f, ty=my+f[1]*mr*1.0f, tz=mz+f[2]*mr*1.0f;
+            AddBeam(mx,my,mz,tx,ty,tz,"rail",0.30f,mr*0.045f,p.R,p.G,p.B);
+            AddBeam(mx,my,mz,tx,ty,tz,"railcore",0.24f,mr*0.016f,1f,1f,1f);
+            AddFlash(tx,ty,tz,0.24f,mr*0.20f,p.R,p.G,p.B,"explosion");
+            AddFlash(mx,my,mz,0.10f,mr*0.13f,p.R,p.G,p.B,"muzzle");
+            return;
+        }
+        if(k=="shotgun"){
+            int pellets=p.Pellets>0?p.Pellets:9;
+            for(int i=0;i<pellets;i++){
+                float sp1=RandR(-0.20f,0.20f), sp2=RandR(-0.20f,0.20f);
+                float dist=mr*RandR(0.65f,0.90f);
+                float tx=mx+f[0]*dist+perp1[0]*sp1*mr+perp2[0]*sp2*mr;
+                float ty=my+f[1]*dist+perp1[1]*sp1*mr+perp2[1]*sp2*mr;
+                float tz=mz+f[2]*dist+perp1[2]*sp1*mr+perp2[2]*sp2*mr;
+                AddBeam(mx,my,mz,tx,ty,tz,"pellet",0.14f,mr*0.015f,p.R,p.G,p.B);
+            }
+            AddFlash(mx,my,mz,0.085f,mr*0.16f,p.R,p.G,p.B,"muzzle");
+            return;
+        }
+        if(k=="mg"||k=="bullet"){
+            float sp1=RandR(-p.Spread,p.Spread), sp2=RandR(-p.Spread,p.Spread);
+            float tx=mx+f[0]*mr*0.82f+perp1[0]*sp1*mr+perp2[0]*sp2*mr;
+            float ty=my+f[1]*mr*0.82f+perp1[1]*sp1*mr+perp2[1]*sp2*mr;
+            float tz=mz+f[2]*mr*0.82f+perp1[2]*sp1*mr+perp2[2]*sp2*mr;
+            AddBeam(mx,my,mz,tx,ty,tz,"tracer",0.13f,mr*0.014f,p.R,p.G,p.B);
+            return;
+        }
+        // projectile kinds
+        float speed=p.Speed*mr;
+        float vx=f[0]*speed, vy=f[1]*speed, vz=f[2]*speed;
+        float psp1=RandR(-p.Spread,p.Spread), psp2=RandR(-p.Spread,p.Spread);
+        vx += perp1[0]*psp1*mr*5f + perp2[0]*psp2*mr*5f;
+        vy += perp1[1]*psp1*mr*5f + perp2[1]*psp2*mr*5f;
+        vz += perp1[2]*psp1*mr*5f + perp2[2]*psp2*mr*5f;
+        float ax=0,ay=0,az=0;
+        float life=p.Life;
+        if(k=="tribolt"){
+            float lat=(burstIdx-1)*mr*0.055f;
+            vx += perp1[0]*lat*mr*4f; vy += perp1[1]*lat*mr*4f; vz += perp1[2]*lat*mr*4f;
+            vx += up[0]*mr*1.6f; vy += up[1]*mr*1.6f; vz += up[2]*mr*1.6f;
+            ax=-up[0]*p.Gravity*mr; ay=-up[1]*p.Gravity*mr; az=-up[2]*p.Gravity*mr;
+            life=0.32f;
+        } else if(k=="grenade"||k=="flame"){
+            float lob=(k=="grenade"?1.5f:0.30f)*mr;
+            vx += up[0]*lob; vy += up[1]*lob; vz += up[2]*lob;
+            ax=-up[0]*p.Gravity*mr; ay=-up[1]*p.Gravity*mr; az=-up[2]*p.Gravity*mr;
+            life=k=="grenade"?0.36f:0.24f;
+        } else if(k=="rocket"){ life=0.28f; }
+        else if(k=="bfg"){ life=0.34f; }
+        else if(k=="orb"){ life=0.22f; }
+        else if(k=="plasma"){ life=0.17f; }
+        else if(k=="ice"){ life=0.18f; }
+        else if(k=="water"){ life=0.17f; }
+        else if(k=="arrow"){ life=0.14f; }
+        else if(k=="nail"){ life=0.12f; }
+        wProjs.Add(new WFxProj{X=mx,Y=my,Z=mz,VX=vx,VY=vy,VZ=vz,AX=ax,AY=ay,AZ=az,Age=0f,Life=life,Size=mr*Math.Max(0.035f,p.Size),R=p.R,G=p.G,B=p.B,Kind=k,Seed=RandR(0f,10f),Explode=true,ModelName=p.Model,ModelScale=p.ModelScale,Spin=p.Spin,Pulse=p.Pulse,PulseRate=p.PulseRate,Glow=p.Glow});
+    }
+    void SpawnImpact(WFxProj p){
+        string k=p.Kind; int n=2; float baseSize=modelR*0.09f; float r=p.R,g=p.G,b=p.B;
+        if(k=="rocket"){ n=11; baseSize=modelR*0.24f; r=1f;g=RandR(0.45f,0.78f);b=0.16f; }
+        else if(k=="bfg"){ n=14; baseSize=modelR*0.32f; r=0.35f;g=1f;b=0.4f; }
+        else if(k=="tribolt"||k=="grenade"){ n=9; baseSize=modelR*0.19f; r=1f;g=0.55f;b=0.18f; }
+        else if(k=="flame"){ n=5; baseSize=modelR*0.13f; r=1f;g=RandR(0.35f,0.65f);b=0.1f; }
+        else if(k=="water"){ n=3; baseSize=modelR*0.09f; r=0.45f;g=0.8f;b=1f; }
+        else if(k=="ice"){ n=4; baseSize=modelR*0.10f; r=0.65f;g=0.92f;b=1f; }
+        float[] up=UpVec();
+        for(int i=0;i<n;i++){
+            var fl=new WFxFlash{X=p.X+RandR(-1f,1f)*baseSize*0.30f,Y=p.Y+RandR(-1f,1f)*baseSize*0.30f,Z=p.Z+RandR(-1f,1f)*baseSize*0.30f,
+                Life=RandR(0.16f,0.30f),Size=baseSize*RandR(0.50f,1.05f),R=r*(0.85f+RandR(0f,0.15f)),G=g*(0.85f+RandR(0f,0.15f)),B=b*(0.85f+RandR(0f,0.15f)),Kind="explosion"};
+            fl.VX=RandR(-1f,1f)*modelR*1.4f*up[0]; fl.VY=RandR(-1f,1f)*modelR*1.4f; fl.VZ=RandR(-1f,1f)*modelR*1.4f;
+            wFlashes.Add(fl);
+        }
+        AddFlash(p.X,p.Y,p.Z,0.20f,baseSize*0.62f,1f,0.95f,0.82f,"flash");
+        // short radial sparks (lines, no squares)
+        for(int i=0;i<n+3;i++){
+            float dx=RandR(-1f,1f), dy=RandR(-0.6f,1f), dz=RandR(-1f,1f);
+            float l=(float)Math.Sqrt(dx*dx+dy*dy+dz*dz); if(l<1e-4f) l=1f; dx/=l; dy/=l; dz/=l;
+            float r0=baseSize*RandR(0.15f,0.5f), r1=r0+baseSize*RandR(0.5f,1.25f);
+            AddBeam(p.X+dx*r0,p.Y+dy*r0,p.Z+dz*r0,p.X+dx*r1,p.Y+dy*r1,p.Z+dz*r1,"spark",RandR(0.14f,0.28f),modelR*0.012f,1f,RandR(0.6f,0.9f),RandR(0.25f,0.5f));
+        }
+    }
+    void TickWeaponFx(){
+        try{
+            var now=DateTime.UtcNow;
+            if(lastFxTick==DateTime.MinValue){ lastFxTick=now; return; }
+            float dt=(float)(now-lastFxTick).TotalSeconds; lastFxTick=now;
+            if(dt<=0f) return; if(dt>0.12f) dt=0.05f;
+            if(model==null || wProfile==null) return;
+            if(burstLeft>0 && wProfile.Kind!="melee"){
+                double ns=(now-animStart).TotalSeconds;
+                if(ns>=burstNext){
+                    int bi=wProfile.Burst-burstLeft;
+                    SpawnShot(bi); lastShot=now; burstLeft--; burstNext += wProfile.BurstGap;
+                }
+            }
+            for(int i=wFlashes.Count-1;i>=0;i--){ var fl=wFlashes[i]; fl.Age+=dt; fl.X+=fl.VX*dt; fl.Y+=fl.VY*dt; fl.Z+=fl.VZ*dt; if(fl.Age>=fl.Life) wFlashes.RemoveAt(i); }
+            for(int i=wBeams.Count-1;i>=0;i--){ var bm=wBeams[i]; bm.Age+=dt; if(bm.Age>=bm.Life) wBeams.RemoveAt(i); }
+            for(int i=wShells.Count-1;i>=0;i--){ var sh=wShells[i]; sh.Age+=dt; sh.VX+=sh.AX*dt; sh.VY+=sh.AY*dt; sh.VZ+=sh.AZ*dt; sh.X+=sh.VX*dt; sh.Y+=sh.VY*dt; sh.Z+=sh.VZ*dt; sh.Rot+=sh.RotSpeed*dt; if(sh.Age>=sh.Life) wShells.RemoveAt(i); }
+            for(int i=wProjs.Count-1;i>=0;i--){ var pr=wProjs[i]; pr.Age+=dt; pr.VX+=pr.AX*dt; pr.VY+=pr.AY*dt; pr.VZ+=pr.AZ*dt; pr.X+=pr.VX*dt; pr.Y+=pr.VY*dt; pr.Z+=pr.VZ*dt; if(pr.Age>=pr.Life){ if(pr.Explode) SpawnImpact(pr); wProjs.RemoveAt(i); } }
+        }catch{}
+    }
+    void ApplyGunRecoil(){
+        if(model==null || wProfile==null || wProfile.Kind=="melee") return;
+        double age=(DateTime.UtcNow-lastShot).TotalSeconds;
+        if(age<0 || age>0.45) return;
+        float env=(float)Math.Exp(-age*12.0);
+        float[] f=FwdVec();
+        float amp=modelR*0.055f*wProfile.Recoil*env;
+        if(wProfile.Pump){ float pump=(float)(Math.Exp(-age*6.0)*Math.Sin(age*24.0)); amp += modelR*0.05f*pump; }
+        float ang=(float)(wProfile.Recoil*4.5*Math.Exp(-age*10.0)*Math.Cos(age*22.0));
+        float rx = weaponAxis==1 ? 1f : (weaponAxis==2 ? 1f : 0f);
+        float ry = weaponAxis==0 ? 1f : 0f;
+        float rz = weaponAxis==2 ? 0f : (weaponAxis==1 ? 1f : 0f);
+        GL.glTranslatef(muzzleLocal[0],muzzleLocal[1],muzzleLocal[2]);
+        GL.glRotatef(-ang, rx, ry, rz);
+        GL.glTranslatef(-muzzleLocal[0],-muzzleLocal[1],-muzzleLocal[2]);
+        GL.glTranslatef(-f[0]*amp,-f[1]*amp,-f[2]*amp);
+    }
+    void EnsureGlowTexture(){
+        if(glowTexId!=0) return;
+        int n=64; var bytes=new byte[n*n*4];
+        for(int y=0;y<n;y++) for(int x=0;x<n;x++){
+            float dx=((x+0.5f)/n)*2f-1f, dy=((y+0.5f)/n)*2f-1f; float d=(float)Math.Sqrt(dx*dx+dy*dy);
+            float a=0f;
+            if(d<1f){ float t=1f-d; float soft=t*t*(3f-2f*t); float core=(float)Math.Exp(-d*d*16f); a=Math.Min(1f,soft*0.55f+core*0.9f); }
+            int o=(y*n+x)*4; bytes[o]=255; bytes[o+1]=255; bytes[o+2]=255; bytes[o+3]=(byte)Math.Round(Math.Max(0f,Math.Min(1f,a))*255f);
+        }
+        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); glowTexId=ids[0];
+        GL.glBindTexture(GL.TEXTURE_2D, glowTexId);
+        GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, (int)GL.LINEAR);
+        GL.glTexParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, (int)GL.LINEAR);
+        GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,n,n,0,GL.RGBA,GL.UNSIGNED_BYTE,bytes);
+    }
+    // Soft radial glow sprite drawn as three crossed textured quads (radial alpha falls to 0 at edges -> no square outline).
+    void DrawFxCross(float x,float y,float z,float s,float r,float g,float b,float a){
+        if(glowTexId==0) EnsureGlowTexture();
+        GL.glEnable(GL.TEXTURE_2D);
+        GL.glBindTexture(GL.TEXTURE_2D, glowTexId);
+        GL.glColor4f(r,g,b,a);
+        GL.glBegin(GL.QUADS);
+        GL.glTexCoord2f(0f,0f); GL.glVertex3f(x-s,y-s,z); GL.glTexCoord2f(1f,0f); GL.glVertex3f(x+s,y-s,z); GL.glTexCoord2f(1f,1f); GL.glVertex3f(x+s,y+s,z); GL.glTexCoord2f(0f,1f); GL.glVertex3f(x-s,y+s,z);
+        GL.glTexCoord2f(0f,0f); GL.glVertex3f(x-s,y,z-s); GL.glTexCoord2f(1f,0f); GL.glVertex3f(x+s,y,z-s); GL.glTexCoord2f(1f,1f); GL.glVertex3f(x+s,y,z+s); GL.glTexCoord2f(0f,1f); GL.glVertex3f(x-s,y,z+s);
+        GL.glTexCoord2f(0f,0f); GL.glVertex3f(x,y-s,z-s); GL.glTexCoord2f(1f,0f); GL.glVertex3f(x,y+s,z-s); GL.glTexCoord2f(1f,1f); GL.glVertex3f(x,y+s,z+s); GL.glTexCoord2f(0f,1f); GL.glVertex3f(x,y-s,z+s);
+        GL.glEnd();
+        GL.glDisable(GL.TEXTURE_2D);
+    }
+    float Frac(float v){ return v-(float)Math.Floor(v); }
+    float Jit(float seed,int i,double t){ return Frac((float)Math.Sin(seed*12.9898 + i*78.233 + Math.Floor(t*28.0)*3.17)*43758.5453f)*2f-1f; }
+    static void SurfaceBounds(Surface s, out float mnx, out float mny, out float mnz, out float mxx, out float mxy, out float mxz){
+        mnx=mny=mnz=1e9f; mxx=mxy=mxz=-1e9f;
+        foreach(var v in s.Verts){ if(v[0]<mnx)mnx=v[0]; if(v[1]<mny)mny=v[1]; if(v[2]<mnz)mnz=v[2]; if(v[0]>mxx)mxx=v[0]; if(v[1]>mxy)mxy=v[1]; if(v[2]>mxz)mxz=v[2]; }
+    }
+    ProjInfo GetProjectileModel(string name){
+        if(string.IsNullOrEmpty(name)) return null;
+        ProjInfo cached; if(projModels.TryGetValue(name, out cached)) return cached;
+        try{
+            var candidates = new List<string>();
+            candidates.Add(Path.Combine(exeDir, "projectiles", name + ".qcm1"));
+            candidates.Add(Path.Combine(exeDir, "Projectiles", name + ".qcm1"));
+            candidates.Add(Path.Combine(exeDir, "..", "qc-rebuild-qcm1-md3", "projectiles", name + ".qcm1"));
+            candidates.Add(Path.Combine(exeDir, "..", "..", "qc-rebuild-qcm1-md3", "projectiles", name + ".qcm1"));
+            var cr = QcRootDir(); if(!string.IsNullOrEmpty(cr)) candidates.Add(Path.Combine(cr, "projectiles", name + ".qcm1"));
+            string found = null;
+            foreach(var c in candidates){ var full=Path.GetFullPath(c); if(File.Exists(full)){ found=full; break; } }
+            if(found==null){ projModels[name]=null; Log("PROJ MODEL MISS "+name); return null; }
+            var am = LoadQcm1(found);
+            am.Name = name; am.Path = found; am.CalcBounds();
+            var pdir = Path.GetDirectoryName(found);
+            foreach(var s in am.Surfaces) s.TexId = TryLoadTexture(pdir, s.TexName, s.Name);
+            // Keep only solid projectile core: drop flat sprite/billboard planes, glow discs, trails and halo shells.
+            var info = new ProjInfo(); info.M = am;
+            var skipped = new List<string>();
+            foreach(var s in am.Surfaces){
+                float mnx,mny,mnz,mxx,mxy,mxz; SurfaceBounds(s, out mnx,out mny,out mnz,out mxx,out mxy,out mxz);
+                float dx=mxx-mnx, dy=mxy-mny, dz=mxz-mnz; float maxd=Math.Max(dx,Math.Max(dy,dz)); float mind=Math.Min(dx,Math.Min(dy,dz));
+                string tn=(((s.TexName??"")+"/"+(s.Name??"")).ToLowerInvariant());
+                bool fxRole = s.Role=="fx_trail" || s.Role=="fx_blood" || s.Role=="fx_flash" || s.Role=="chain_blade" || s.Role=="chain_blood";
+                bool flat = maxd>1e-5f && (mind/maxd) < 0.025f;
+                bool spriteTex = tn.Contains("hole_disc") || tn.Contains("part_q_spray") || tn.Contains("fireball_plate") || tn.Contains("lava_lake") || tn.Contains("trl_q_") || tn.Contains("spray");
+                if(fxRole || flat || spriteTex){ skipped.Add((s.TexName??s.Name)+"("+s.Role+",flat="+(maxd>1e-5f?(mind/maxd).ToString("0.###"):"0")+")"); continue; }
+                info.Parts.Add(s);
+            }
+            if(info.Parts.Count==0){
+                foreach(var s in am.Surfaces){ if(s.Role=="fx_trail") continue; if(!(s.TexName??"").ToLowerInvariant().Contains("trl_q_")) info.Parts.Add(s); }
+                if(info.Parts.Count==0) info.Parts.AddRange(am.Surfaces);
+            }
+            // Pitch-black tendril meshes (black_hole_*) are kept as a dark core; the additive halo/orb in DrawWeaponFx supplies the purple/cyan glow.
+            bool allBlackHole = info.Parts.Count>0;
+            foreach(var s in info.Parts){ if(!((s.TexName??"")+"/"+(s.Name??"")).ToLowerInvariant().Contains("black_hole")){ allBlackHole=false; break; } }
+            if(allBlackHole) Log("PROJ MODEL "+name+" dark-core (black_hole mesh + procedural halo)");
+            info.MinX=info.MinY=info.MinZ=1e9f; info.MaxX=info.MaxY=info.MaxZ=-1e9f;
+            foreach(var s in info.Parts) foreach(var v in s.Verts){ if(v[0]<info.MinX)info.MinX=v[0]; if(v[1]<info.MinY)info.MinY=v[1]; if(v[2]<info.MinZ)info.MinZ=v[2]; if(v[0]>info.MaxX)info.MaxX=v[0]; if(v[1]>info.MaxY)info.MaxY=v[1]; if(v[2]>info.MaxZ)info.MaxZ=v[2]; }
+            projModels[name] = info;
+            Log("PROJ MODEL "+name+" parts="+info.Parts.Count+"/"+am.Surfaces.Count+" tris="+info.Parts.Sum(x=>x.Tris.Count)+" core="+(info.MaxX-info.MinX).ToString("0.#")+"x"+(info.MaxY-info.MinY).ToString("0.#")+"x"+(info.MaxZ-info.MinZ).ToString("0.#")+(skipped.Count>0?(" skipped="+string.Join(",",skipped.ToArray())):""));
+            return info;
+        }catch(Exception ex){ Log("PROJ MODEL ERR "+name+" "+ex.Message); projModels[name]=null; return null; }
+    }
+    void DrawAuxProjectiles(){
+        bool any=false; foreach(var pr in wProjs) if(!string.IsNullOrEmpty(pr.ModelName)){ any=true; break; }
+        if(!any) return;
+        try{
+            EnsureWhiteTexture();
+            fUseProgram(0);
+            fActiveTexture(GL.TEXTURE0);
+            GL.glDisable(GL.CULL_FACE);
+            GL.glEnable(GL.TEXTURE_2D);
+            GL.glEnable(GL.BLEND); GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
+            GL.glDepthMask(false);
+            foreach(var pr in wProjs){
+                if(string.IsNullOrEmpty(pr.ModelName)) continue;
+                var info = GetProjectileModel(pr.ModelName); if(info==null) continue;
+                float fx=pr.VX, fy=pr.VY, fz=pr.VZ; float fl=(float)Math.Sqrt(fx*fx+fy*fy+fz*fz);
+                if(fl<1e-5f){ var ff=FwdVec(); fx=ff[0];fy=ff[1];fz=ff[2]; fl=1f; }
+                fx/=fl; fy/=fl; fz/=fl;
+                float[] up=UpVec();
+                float rx=up[1]*fz-up[2]*fy, ry=up[2]*fx-up[0]*fz, rz=up[0]*fy-up[1]*fx;
+                float rl=(float)Math.Sqrt(rx*rx+ry*ry+rz*rz);
+                if(rl<1e-4f){ rx=1f; ry=0f; rz=0f; rl=1f; }
+                rx/=rl; ry/=rl; rz/=rl;
+                float ux=fy*rz-fz*ry, uy=fz*rx-fx*rz, uz=fx*ry-fy*rx;
+                float ul=(float)Math.Sqrt(ux*ux+uy*uy+uz*uz); if(ul<1e-4f) ul=1f; ux/=ul; uy/=ul; uz/=ul;
+                float dx=info.MaxX-info.MinX, dy=info.MaxY-info.MinY, dz=info.MaxZ-info.MinZ;
+                int fax=2; if(dx>=dy && dx>=dz) fax=0; else if(dy>=dx && dy>=dz) fax=1;
+                int o1=(fax+1)%3, o2=(fax+2)%3;
+                float maxDim=Math.Max(1e-4f, Math.Max(dx, Math.Max(dy,dz)));
+                float pk=1f+pr.Pulse*(float)Math.Sin(pr.Age*pr.PulseRate+pr.Seed);
+                float scale=(modelR*pr.ModelScale*pk)/maxDim;
+                float ccx=(info.MinX+info.MaxX)*0.5f, ccy=(info.MinY+info.MaxY)*0.5f, ccz=(info.MinZ+info.MaxZ)*0.5f;
+                float ang=pr.Spin*pr.Age+pr.Seed*47f;
+                float cs=(float)Math.Cos(ang), sn=(float)Math.Sin(ang);
+                foreach(var srf in info.Parts){
+                    uint tid = srf.TexId!=0 ? srf.TexId : whiteTexId;
+                    GL.glBindTexture(GL.TEXTURE_2D, tid);
+                    GL.glColor4f(1f,1f,1f,1f);
+                    string tn=((srf.TexName??"")+"/"+(srf.Name??"")).ToLowerInvariant();
+                    float uo=0f, vo=0f;
+                    if(tn.Contains("fluid")||tn.Contains("lava")||tn.Contains("water")||tn.Contains("trl_")||tn.Contains("energy")){ uo=pr.Age*0.7f; vo=pr.Age*0.45f; }
+                    GL.glBegin(GL.TRIANGLES);
+                    foreach(var tri in srf.Tris){
+                        for(int k=0;k<3;k++){
+                            int vi=tri[k]; if(vi<0 || vi>=srf.Verts.Count) continue;
+                            var v=srf.Verts[vi];
+                            float p0=v[0]-ccx, p1=v[1]-ccy, p2=v[2]-ccz;
+                            float a0=fax==0?p0:(fax==1?p1:p2);
+                            float b0=(o1==0?p0:(o1==1?p1:p2));
+                            float c0=(o2==0?p0:(o2==1?p1:p2));
+                            float b1=b0*cs-c0*sn, c1=b0*sn+c0*cs;
+                            float wx=pr.X + fx*a0*scale + rx*b1*scale + ux*c1*scale;
+                            float wy=pr.Y + fy*a0*scale + ry*b1*scale + uy*c1*scale;
+                            float wz=pr.Z + fz*a0*scale + rz*b1*scale + uz*c1*scale;
+                            if(vi<srf.UVs.Count) GL.glTexCoord2f(srf.UVs[vi][0]*srf.UvTileU+uo, srf.UVs[vi][1]*srf.UvTileV+vo);
+                            GL.glVertex3f(wx,wy,wz);
+                        }
+                    }
+                    GL.glEnd();
+                }
+            }
+            GL.glDisable(GL.BLEND);
+            GL.glDisable(GL.TEXTURE_2D);
+        }catch(Exception ex){ Log("PROJ DRAW ERR "+ex.Message); }
+    }
+    void DrawWeaponFx(){
+        if(model==null || (wProjs.Count==0 && wBeams.Count==0 && wFlashes.Count==0 && wShells.Count==0)) return;
+        double now=NowSeconds();
+        DrawAuxProjectiles();
+        fUseProgram(0);
+        GL.glDisable(GL.TEXTURE_2D);
+        GL.glEnable(GL.BLEND); GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE);
+        GL.glDepthMask(false);
+        foreach(var fl in wFlashes){
+            float k=Math.Min(1f, fl.Age/Math.Max(0.001f,fl.Life));
+            float a=(float)Math.Pow(1.0-k,1.5);
+            float sc;
+            if(fl.Kind=="muzzle") sc=fl.Size*(0.85f+0.6f*k);
+            else if(fl.Kind=="flash") sc=fl.Size*(0.70f+0.5f*k);
+            else sc=fl.Size*(0.40f+1.15f*k);
+            DrawFxCross(fl.X,fl.Y,fl.Z,sc,fl.R,fl.G,fl.B,a*0.72f);
+            if(fl.Kind=="flash" || fl.Kind=="explosion") DrawFxCross(fl.X,fl.Y,fl.Z,sc*0.4f,1f,0.96f,0.85f,a*0.7f);
+        }
+        foreach(var bm in wBeams){
+            float k=Math.Min(1f,bm.Age/Math.Max(0.001f,bm.Life));
+            float a=(float)Math.Pow(1.0-k,1.4);
+            if(bm.Kind=="lightning"){
+                float dx=bm.X2-bm.X1, dy=bm.Y2-bm.Y1, dz=bm.Z2-bm.Z1;
+                float tx=Math.Abs(dx)<0.8f?1f:0f, ty=Math.Abs(dx)<0.8f?0f:1f, tz=0f;
+                float p1x=dy*tz-dz*ty, p1y=dz*tx-dx*tz, p1z=dx*ty-dy*tx;
+                float l1=(float)Math.Sqrt(p1x*p1x+p1y*p1y+p1z*p1z); if(l1<1e-6f) l1=1f; p1x/=l1;p1y/=l1;p1z/=l1;
+                float p2x=dy*p1z-dz*p1y, p2y=dz*p1x-dx*p1z, p2z=dx*p1y-dy*p1x;
+                float l2=(float)Math.Sqrt(p2x*p2x+p2y*p2y+p2z*p2z); if(l2<1e-6f) l2=1f; p2x/=l2;p2y/=l2;p2z/=l2;
+                int segs=12;
+                for(int pass=0;pass<2;pass++){
+                    GL.glColor4f(pass==0?bm.R:1f,pass==0?bm.G:1f,pass==0?bm.B:1f,pass==0?a:a*0.85f);
+                    GL.glLineWidth(pass==0?4f:1.6f);
+                    GL.glBegin(GL.LINE_STRIP);
+                    for(int i=0;i<=segs;i++){
+                        float tt=i/(float)segs;
+                        float taper=(float)Math.Sin(Math.PI*tt);
+                        float j1=Jit(bm.Seed,i,now)*bm.Width*3.2f*taper;
+                        float j2=Jit(bm.Seed+17f,i,now)*bm.Width*2.2f*taper;
+                        if(pass==1){ j1*=0.35f; j2*=0.35f; }
+                        GL.glVertex3f(bm.X1+dx*tt+p1x*j1+p2x*j2, bm.Y1+dy*tt+p1y*j1+p2y*j2, bm.Z1+dz*tt+p1z*j1+p2z*j2);
+                    }
+                    GL.glEnd();
+                }
+            } else if(bm.Kind=="rail" || bm.Kind=="railcore"){
+                GL.glColor4f(bm.R,bm.G,bm.B,bm.Kind=="rail"?a*0.75f:a);
+                GL.glLineWidth(bm.Kind=="rail"?7f:2.5f);
+                GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd();
+            } else {
+                GL.glColor4f(bm.R,bm.G,bm.B,a);
+                GL.glLineWidth(bm.Kind=="pellet"?1f:2.2f);
+                if(bm.Kind=="tracer"||bm.Kind=="pellet"){
+                    float tdx=bm.X2-bm.X1, tdy=bm.Y2-bm.Y1, tdz=bm.Z2-bm.Z1;
+                    float head=Math.Min(1.0f,k*1.35f); float tail=Math.Max(0.0f,head-0.32f);
+                    GL.glBegin(GL.LINES);
+                    GL.glVertex3f(bm.X1+tdx*tail,bm.Y1+tdy*tail,bm.Z1+tdz*tail);
+                    GL.glVertex3f(bm.X1+tdx*head,bm.Y1+tdy*head,bm.Z1+tdz*head);
+                    GL.glEnd();
+                } else {
+                    GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd();
+                }
+            }
+        }
+        foreach(var pr in wProjs){
+            float s=pr.Size; bool hasModel=false;
+            if(!string.IsNullOrEmpty(pr.ModelName)){ var pinfo=GetProjectileModel(pr.ModelName); hasModel = pinfo!=null && pinfo.Parts.Count>0; }
+            if(pr.Kind=="nail"){
+                float vl0=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl0<1e-6f) vl0=1f;
+                float ddx0=pr.VX/vl0, ddy0=pr.VY/vl0, ddz0=pr.VZ/vl0;
+                if(hasModel){
+                    GL.glColor4f(pr.R,pr.G,pr.B,0.4f); GL.glLineWidth(2.0f);
+                    GL.glBegin(GL.LINES); GL.glVertex3f(pr.X,pr.Y,pr.Z); GL.glVertex3f(pr.X-ddx0*modelR*0.34f,pr.Y-ddy0*modelR*0.34f,pr.Z-ddz0*modelR*0.34f); GL.glEnd();
+                    float pk0=1f+pr.Pulse*(float)Math.Sin(pr.Age*pr.PulseRate+pr.Seed);
+                    DrawFxCross(pr.X,pr.Y,pr.Z,s*1.7f*pk0,pr.R,pr.G,pr.B,0.34f); continue;
+                }
+                float vl=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl<1e-6f) vl=1f;
+                float dx=pr.VX/vl, dy=pr.VY/vl, dz=pr.VZ/vl;
+                GL.glColor4f(1f,1f,1f,0.9f); GL.glLineWidth(2f);
+                GL.glBegin(GL.LINES); GL.glVertex3f(pr.X,pr.Y,pr.Z); GL.glVertex3f(pr.X-dx*s*4f,pr.Y-dy*s*4f,pr.Z-dz*s*4f); GL.glEnd();
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*0.55f,pr.R,pr.G,pr.B,0.85f);
+                continue;
+            }
+            if(pr.Kind=="rocket"){
+                float vl=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl<1e-6f) vl=1f;
+                float dx=pr.VX/vl, dy=pr.VY/vl, dz=pr.VZ/vl;
+                float len=modelR*0.35f;
+                GL.glColor4f(pr.R,pr.G*0.7f,pr.B*0.6f,0.55f); GL.glLineWidth(5f);
+                GL.glBegin(GL.LINES); GL.glVertex3f(pr.X,pr.Y,pr.Z); GL.glVertex3f(pr.X-dx*len,pr.Y-dy*len,pr.Z-dz*len); GL.glEnd();
+                if(hasModel){
+                    float pk=1f+pr.Pulse*(float)Math.Sin(pr.Age*pr.PulseRate+pr.Seed);
+                    DrawFxCross(pr.X-dx*len*0.34f,pr.Y-dy*len*0.34f,pr.Z-dz*len*0.34f,s*1.25f*pk,1f,0.82f,0.42f,0.55f);
+                    DrawFxCross(pr.X-dx*len*0.68f,pr.Y-dy*len*0.68f,pr.Z-dz*len*0.68f,s*1.85f*pk,pr.R,pr.G,pr.B,0.30f);
+                    DrawFxCross(pr.X,pr.Y,pr.Z,s*2.1f,pr.R,pr.G,pr.B,0.32f);
+                    continue;
+                }
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*1.8f,pr.R,pr.G,pr.B,0.55f);
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*0.75f,1f,0.92f,0.65f,0.95f);
+                continue;
+            }
+            if(pr.Kind=="tribolt"||pr.Kind=="grenade"){
+                float vl=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl<1e-6f) vl=1f;
+                float dx=pr.VX/vl, dy=pr.VY/vl, dz=pr.VZ/vl;
+                if(hasModel){
+                    if(pr.Kind=="tribolt"){
+                        GL.glColor4f(pr.R,pr.G,pr.B,0.42f); GL.glLineWidth(2.4f);
+                        GL.glBegin(GL.LINES); GL.glVertex3f(pr.X,pr.Y,pr.Z); GL.glVertex3f(pr.X-dx*modelR*0.36f,pr.Y-dy*modelR*0.36f,pr.Z-dz*modelR*0.36f); GL.glEnd();
+                    }
+                    float pk=1f+pr.Pulse*(float)Math.Sin(pr.Age*pr.PulseRate+pr.Seed);
+                    DrawFxCross(pr.X,pr.Y,pr.Z,s*2.1f*pk,pr.R,pr.G,pr.B,pr.Kind=="tribolt"?0.34f:0.22f);
+                    if(pr.Kind=="grenade") DrawFxCross(pr.X,pr.Y,pr.Z,s*0.85f,1f,0.5f,0.25f,0.45f);
+                    continue;
+                }
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*1.7f,pr.R,pr.G,pr.B,0.65f);
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*0.75f,1f,0.9f,0.55f,0.95f);
+                continue;
+            }
+            float outerMul=pr.Kind=="bfg"?2.8f:(pr.Kind=="orb"?2.1f:1.9f);
+            float vl2=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl2<1e-6f) vl2=1f;
+            float ddx=pr.VX/vl2, ddy=pr.VY/vl2, ddz=pr.VZ/vl2;
+            GL.glColor4f(pr.R,pr.G,pr.B,0.45f); GL.glLineWidth(pr.Kind=="bfg"?6f:3.2f);
+            GL.glBegin(GL.LINES); GL.glVertex3f(pr.X,pr.Y,pr.Z); GL.glVertex3f(pr.X-ddx*modelR*(pr.Kind=="bfg"?0.5f:0.3f),pr.Y-ddy*modelR*0.3f,pr.Z-ddz*modelR*0.3f); GL.glEnd();
+            float pk2=1f+pr.Pulse*(float)Math.Sin(pr.Age*pr.PulseRate+pr.Seed);
+            if(hasModel){
+                float halo=(pr.Kind=="bfg"?1.25f:1.15f)*pk2;
+                DrawFxCross(pr.X,pr.Y,pr.Z,s*outerMul*halo,pr.R,pr.G,pr.B,pr.Kind=="bfg"?0.42f:0.34f);
+                if(pr.Kind=="bfg") DrawFxCross(pr.X,pr.Y,pr.Z,s*outerMul*0.55f,0.85f,1f,0.85f,0.45f);
+                else if(pr.Kind=="orb"||pr.Kind=="plasma") DrawFxCross(pr.X,pr.Y,pr.Z,s*0.95f*pk2,pr.R*0.5f+0.5f,pr.G*0.5f+0.5f,pr.B*0.5f+0.5f,0.55f);
+                else if(pr.Kind=="water"||pr.Kind=="ice") DrawFxCross(pr.X,pr.Y,pr.Z,s*1.3f*pk2,pr.R*0.6f+0.4f,pr.G*0.6f+0.4f,pr.B*0.6f+0.4f,0.35f);
+                continue;
+            }
+            DrawFxCross(pr.X,pr.Y,pr.Z,s*outerMul*pk2,pr.R,pr.G,pr.B,0.45f);
+            DrawFxCross(pr.X,pr.Y,pr.Z,s*0.9f,pr.R*0.5f+0.5f,pr.G*0.5f+0.5f,pr.B*0.5f+0.5f,0.95f);
+        }
+        GL.glDisable(GL.BLEND);
+        foreach(var sh in wShells){
+            float a=Math.Min(1f,(sh.Life-sh.Age)/0.2f); if(a<=0f) continue;
+            float c=(float)Math.Cos(sh.Rot), s2=(float)Math.Sin(sh.Rot);
+            float sz=modelR*0.022f;
+            GL.glColor4f(0.95f,0.78f,0.32f,a);
+            GL.glBegin(GL.QUADS);
+            float ux=c*sz, uy=s2*sz;
+            GL.glVertex3f(sh.X-ux,sh.Y-uy,sh.Z-sz); GL.glVertex3f(sh.X+ux,sh.Y+uy,sh.Z-sz); GL.glVertex3f(sh.X+ux,sh.Y+uy,sh.Z+sz); GL.glVertex3f(sh.X-ux,sh.Y-uy,sh.Z+sz);
+            GL.glVertex3f(sh.X-uy,sh.Y+ux,sh.Z-sz); GL.glVertex3f(sh.X+uy,sh.Y-ux,sh.Z-sz); GL.glVertex3f(sh.X+uy,sh.Y-ux,sh.Z+sz); GL.glVertex3f(sh.X-uy,sh.Y+ux,sh.Z+sz);
+            GL.glEnd();
+        }
+        GL.glLineWidth(1f);
+        GL.glColor4f(1f,1f,1f,1f);
+        GL.glDepthMask(true);
+    }
+    void DrawWeaponAmbientFx(double t){
+        // Procedural ambient arcs/dots removed: they floated outside weapon geometry.
+        // Real internal FX/liquid surfaces are rendered by DrawSurfaceFxShader instead.
+        return;
+    }
+#if false
+        if(!n.StartsWith("wpn_") || n.Contains("gauntlet")) return;
+        float[] c=model.Center(); float r=model.Radius(); if(r<1e-3f) return;
+        int ax=weaponAxis; if(ax<0||ax>2) ax=2;
+        int a1=(ax+1)%3, a2=(ax+2)%3;
+        bool lightning = n.Contains("lightning")||n.Contains("lightgun")||n.Contains("thunderbolt");
+        bool plasma = n.Contains("plasma")||n.Contains("hyperblaster")||n.Contains("bfg")||n.Contains("disruptor")||n.Contains("darkmatter")||n.Contains("phalanx")||n.Contains("armagon")||n.Contains("quake4_pistol")||n.Contains("strogg_pistol")||n.Contains("nailgun_06");
+        bool water = n.Contains("water")||n.Contains("bubble");
+        bool ice = n.Contains("ice_gun")||n.Contains("iceball")||n.Contains("frozen");
+        bool fire = n.Contains("napalm")||n.Contains("flame");
+        bool sparks = n.Contains("machine")||n.Contains("chaingun")||n.Contains("vulkan")||n.Contains("hmg")||n.Contains("heavy");
+        if(!(lightning||plasma||water||ice||fire||sparks)) return;
+        float R=0.45f,G=0.8f,B=1f;
+        if(lightning){ if(n.Contains("archaic")){ R=1f;G=0.82f;B=0.45f; } else if(n.Contains("valentine")){ R=1f;G=0.5f;B=0.82f; } else if(n.Contains("organic")){ R=0.55f;G=1f;B=0.6f; } }
+        else if(plasma){ if(n.Contains("bfg")){ R=0.35f;G=1f;B=0.35f; } else if(n.Contains("darkmatter")||n.Contains("disruptor")){ R=0.72f;G=0.35f;B=1f; } else if(n.Contains("phalanx")){ R=1f;G=0.6f;B=0.25f; } else if(n.Contains("armagon")){ R=1f;G=0.35f;B=0.3f; } else if(n.Contains("strogg_pistol")||n.Contains("quake4_pistol")){ R=0.5f;G=0.85f;B=1f; } }
+        else if(water){ R=0.35f;G=0.7f;B=1f; }
+        else if(ice){ R=0.65f;G=0.92f;B=1f; }
+        else if(fire){ R=1f;G=0.5f;B=0.15f; }
+        else if(sparks){ R=1f;G=0.75f;G=0.75f;R=1f;B=0.35f; }
+        if(lightning||plasma){
+            GL.glLineWidth(1.8f);
+            int arcs=lightning?3:2;
+            for(int a=0;a<arcs;a++){
+                float aa=0.35f+0.45f*(float)Math.Abs(Jit(17f+a,3,t));
+                GL.glColor4f(R,G,B,aa);
+                GL.glBegin(GL.LINE_STRIP);
+                for(int i=0;i<=9;i++){
+                    float tt=i/9f; float along=-0.44f+0.88f*tt;
+                    float env=(float)Math.Sin(Math.PI*tt);
+                    float j1=Jit(11f+a*7f,i,t)*r*0.14f*env;
+                    float j2=Jit(53f+a*5f,i,t)*r*0.14f*env;
+                    float pax=c[ax]+r*along*(ax==0?1f:(ax==1?1f:1f));
+                    float pa1=j1, pa2=j2;
+                    // map axis basis to xyz via generic loop
+                    float[] v=new float[3]; v[ax]=c[ax]+r*along; v[a1]=c[a1]+pa1; v[a2]=c[a2]+pa2;
+                    GL.glVertex3f(v[0],v[1],v[2]);
+                }
+                GL.glEnd();
+            }
+        }
+        if(water||ice){
+            int dots=water?7:5;
+            for(int i=0;i<dots;i++){
+                float ph=Frac((float)t*(water?0.30f:0.16f) + i*0.173f);
+                float[] v=new float[3]; v[ax]=c[ax]+r*(-0.35f+0.70f*ph);
+                v[a1]=c[a1]+Jit(31f+i,0,t)*r*0.16f;
+                v[a2]=c[a2]+Jit(57f+i,1,t)*r*0.16f;
+                float sz=r*(water?0.042f:0.034f);
+                DrawFxCross(v[0],v[1],v[2],sz,R,G,B,(float)Math.Sin(Math.PI*ph)*0.72f);
+                GL.glEnable(GL.TEXTURE_2D);
+            }
+        }
+        if(sparks||fire){
+            int dots=fire?6:4;
+            for(int i=0;i<dots;i++){
+                float ph=Frac((float)t*(fire?0.75f:1.55f)+i*0.29f);
+                float[] v=new float[3]; v[ax]=c[ax]+r*(0.15f+0.35f*ph);
+                v[a1]=c[a1]+Jit(71f+i,0,t)*r*0.11f;
+                v[a2]=c[a2]+Jit(97f+i,1,t)*r*0.11f+r*0.08f*ph;
+                float sz=r*(0.020f+0.022f*(1f-ph));
+                DrawFxCross(v[0],v[1],v[2],sz,R,G,B,(float)Math.Sin(Math.PI*ph)*0.85f);
+                GL.glEnable(GL.TEXTURE_2D);
+            }
+        }
+    }
+#endif
+    void DrawSurfaceFxShader(double t){
+        EnsureWhiteTexture();
+        fUseProgram(fxProg);
+        fUniform1i(fxU_Tex, 0);
+        fActiveTexture(GL.TEXTURE0);
+        GL.glEnable(GL.TEXTURE_2D);
+        GL.glDisable(GL.CULL_FACE);
+        GL.glEnable(GL.BLEND);
+        GL.glDepthMask(false);
+        for(int pass=0; pass<2; pass++){
+            if(pass==0) GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
+            else GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE);
+            foreach(var s in model.Surfaces){
+                if(!s.IsFx || !s.Visible) continue;
+                if(!AnimNodeVisible(s)) continue;
+                if(pass==0 && s.FxKind!=5) continue;
+                if(pass==1 && s.FxKind==5) continue;
+                bool orbLayer = s.FxKind>=4;
+                if(orbLayer) GL.glDisable(GL.DEPTH_TEST); else GL.glEnable(GL.DEPTH_TEST);
+                uint tid = (s.TexId!=0)?s.TexId:whiteTexId;
+                GL.glBindTexture(GL.TEXTURE_2D, tid);
+                fUniform3f(fxU_Color, s.FxR, s.FxG, s.FxB);
+                fUniform1f(fxU_Alpha, s.FxA);
+                fUniform1f(fxU_Time, (float)t);
+                fUniform1f(fxU_Mode, (float)s.FxKind);
+                fUniform1f(fxU_Spin, s.FxSpin);
+                fUniform1f(fxU_Phase, s.FxPhase);
+                fUniform1f(fxU_ScrollU, s.FxScrollU);
+                fUniform1f(fxU_ScrollV, s.FxScrollV);
+                fUniform1f(fxU_UvCx, s.FxCx); fUniform1f(fxU_UvCy, s.FxCy); fUniform1f(fxU_UvRx, s.FxRx); fUniform1f(fxU_UvRy, s.FxRy);
+                GL.glPushMatrix();
+                PushSurfaceAnim(s);
+                GL.glBegin(GL.TRIANGLES);
+                foreach(var tri in s.Tris){
+                    for(int k=0;k<3;k++){
+                        int vi=tri[k]; if(vi<0||vi>=s.Verts.Count) continue;
+                        if(vi<s.UVs.Count){ var uvv=s.UVs[vi]; GL.glTexCoord2f(uvv[0]*s.UvTileU, uvv[1]*s.UvTileV); }
+                        var vv=s.Verts[vi]; GL.glVertex3f(vv[0],vv[1],vv[2]);
+                    }
+                }
+                GL.glEnd();
+                GL.glPopMatrix();
+            }
+        }
+        GL.glEnable(GL.DEPTH_TEST);
+        GL.glDepthMask(true);
+        GL.glDisable(GL.BLEND);
+        GL.glDisable(GL.TEXTURE_2D);
+        fUseProgram(0);
+    }
+    void DrawSurfaceFx(){
+        if(model==null) return;
+        bool any=false; foreach(var s in model.Surfaces) if(s.IsFx){ any=true; break; }
+        double t=NowSeconds();
+        if(fxOk && fxProg!=0){
+            DrawSurfaceFxShader(t);
+            DrawWeaponAmbientFx(t);
+            return;
+        }
+        fUseProgram(0);
+        GL.glDisable(GL.CULL_FACE);
+        GL.glEnable(GL.BLEND); GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE);
+        GL.glDepthMask(false);
+        if(any){
+            EnsureWhiteTexture();
+            foreach(var s in model.Surfaces){
+                if(!s.IsFx || !s.Visible) continue;
+                if(!AnimNodeVisible(s)) continue;
+                uint tid = (s.TexId!=0)?s.TexId:whiteTexId;
+                GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, tid);
+                float pulse=(float)(0.72+0.28*Math.Sin(t*6.0+s.AnimPhase)+0.10*Math.Sin(t*17.0+s.AnimPhase*2.3));
+                float baseA = s.FxKind==2?0.78f:(s.FxKind==3?0.82f:0.70f);
+                GL.glColor4f(1f,1f,1f,Math.Max(0.18f,Math.Min(1f,baseA*pulse)));
+                float uo=(s.FxKind==2)?(float)(t*0.13f):(float)(t*0.042f);
+                float vo=(s.FxKind==2)?(float)(t*0.21f):(float)(t*0.065f);
+                float cx,cy,cz; SurfaceCenter(s,out cx,out cy,out cz);
+                float k=1f+0.035f*(float)Math.Sin(t*5.2+s.AnimPhase);
+                GL.glPushMatrix();
+                PushSurfaceAnim(s);
+                GL.glTranslatef(cx,cy,cz); GL.glScalef(k,k,k); GL.glTranslatef(-cx,-cy,-cz);
+                GL.glBegin(GL.TRIANGLES);
+                foreach(var tri in s.Tris){
+                    for(int j=0;j<3;j++){
+                        int vi=tri[j]; if(vi<0||vi>=s.Verts.Count) continue;
+                        if(vi<s.UVs.Count){
+                            float u=s.UVs[vi][0]+uo+(float)(0.025*Math.Sin(t*2.3+s.UVs[vi][1]*6.0));
+                            float v=s.UVs[vi][1]+vo+(float)(0.02*Math.Cos(t*1.9+s.UVs[vi][0]*5.0));
+                            GL.glTexCoord2f(u,v);
+                        }
+                        var vv=s.Verts[vi]; GL.glVertex3f(vv[0],vv[1],vv[2]);
+                    }
+                }
+                GL.glEnd();
+                GL.glPopMatrix();
+            }
+        }
+        DrawWeaponAmbientFx(t);
+        GL.glDisable(GL.TEXTURE_2D);
+        GL.glDisable(GL.BLEND);
+        GL.glDepthMask(true);
+        GL.glColor4f(1f,1f,1f,1f);
+    }
+    void DrawModel(){ if(useLighting && shaderOk){ DrawModelLit(); return; } DrawModelLegacy(); }
+    bool hasBloodBlade=false;
+    bool SurfaceVisibleForHit(Surface s, bool hit, bool hasBlood){
+        if(!s.Visible) return false;
+        if(s.Role=="blade_blood") return hit;
+        if(s.Role=="blade") return !(hit && hasBlood);
+        if(s.HitOnly) return hit;
+        return true;
+    }
+    bool IsTransparentRole(string role){ return role=="fx_trail" || role=="fx_blood" || role=="fx_flash" || role=="chain_blade" || role=="chain_blood" || role=="blade_blood"; }
+    void SurfaceCenter(Surface s, out float cx, out float cy, out float cz){
+        float mnx=1e9f,mny=1e9f,mnz=1e9f,mxx=-1e9f,mxy=-1e9f,mxz=-1e9f;
+        foreach(var v in s.Verts){ if(v[0]<mnx)mnx=v[0]; if(v[1]<mny)mny=v[1]; if(v[2]<mnz)mnz=v[2]; if(v[0]>mxx)mxx=v[0]; if(v[1]>mxy)mxy=v[1]; if(v[2]>mxz)mxz=v[2]; }
+        cx=(mnx+mxx)*0.5f; cy=(mny+mxy)*0.5f; cz=(mnz+mxz)*0.5f;
+    }
+    void PushSurfaceTransform(Surface s, bool hit, float hitAge, double t){
+        if(s.AnimType=="spin"){
+            bool gaunt = model!=null && (model.Name??"").IndexOf("gauntlet",StringComparison.OrdinalIgnoreCase)>=0;
+            if(gaunt && hit){
+                // Circular saw unfolds out of the gauntlet on hit, then retracts.
+                float u=Math.Min(1f, hitAge/0.14f); float ease=1f-(1f-u)*(1f-u);
+                int ax=weaponAxis; if(ax<0||ax>2) ax=2;
+                float off=(float)(model.Radius()*0.14*ease*(weaponDir>=0?1f:-1f));
+                float[] tv={0,0,0}; tv[ax]=off;
+                GL.glTranslatef(tv[0],tv[1],tv[2]);
+                float k=0.78f+0.22f*ease;
+                GL.glTranslatef(s.AnimCx,s.AnimCy,s.AnimCz); GL.glScalef(k,k,k); GL.glTranslatef(-s.AnimCx,-s.AnimCy,-s.AnimCz);
+            }
+            float ang=(float)((t*(s.AnimSpeed>0?s.AnimSpeed:300.0))%360.0);
+            GL.glTranslatef(s.AnimCx,s.AnimCy,s.AnimCz);
+            GL.glRotatef(ang,s.AnimAx,s.AnimAy,s.AnimAz);
+            GL.glTranslatef(-s.AnimCx,-s.AnimCy,-s.AnimCz);
+        } else if(s.AnimType=="chain"){
+            float off=(float)(s.AnimAmp*Math.Sin(2.0*Math.PI*(t*Math.Max(0.05,s.AnimSpeed)+s.AnimPhase)));
+            if(s.AnimAxis=="x") GL.glTranslatef(off,0,0); else if(s.AnimAxis=="y") GL.glTranslatef(0,off,0); else GL.glTranslatef(0,0,off);
+        } else if(hit && s.Role=="fx_flash"){
+            float k=0.55f+0.85f*Math.Min(1f,hitAge/0.16f);
+            float cx,cy,cz; SurfaceCenter(s,out cx,out cy,out cz);
+            GL.glTranslatef(cx,cy,cz); GL.glScalef(k,k,k); GL.glTranslatef(-cx,-cy,-cz);
+        } else if(hit && s.Role=="fx_blood"){
+            float k=0.75f+0.25f*Math.Min(1f,hitAge/0.12f);
+            float cx,cy,cz; SurfaceCenter(s,out cx,out cy,out cz);
+            GL.glTranslatef(cx,cy,cz); GL.glScalef(k,k,k); GL.glTranslatef(-cx,-cy,-cz);
+        } else if(hit && s.Role=="fx_trail"){
+            float k=0.65f+0.45f*Math.Min(1f,hitAge/0.14f);
+            GL.glScalef(k,k,k);
+        }
+    }
+    void DrawModelLit(){
+        EnsureWhiteTexture();
+        fUseProgram(shaderProg);
+        fUniform1i(uAlbedo, 0); fUniform1i(uNormalMap, 1); fUniform1i(uSpecMap, 2); fUniform1i(uEmissiveMap, 3); fUniform1i(uColorMask, 4);
+        fUniform3f(uColorA, wColorA[0], wColorA[1], wColorA[2]);
+        fUniform3f(uColorB, wColorB[0], wColorB[1], wColorB[2]);
+        fUniform3f(uLightDir, 0.35f, 0.55f, 0.76f);
+        fUniform3f(uFillDir, -0.55f, -0.15f, 0.70f);
+        fUniform1i(uFlipY, invertNormalY ? 1 : 0);
+        double t=NowSeconds();
+        bool hit=HitActive(); float hitAge=HitAge();
+        for(int pass=0; pass<2; pass++){
+        if(pass==1){ GL.glEnable(GL.BLEND); GL.glBlendFunc(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA); GL.glDepthMask(false); }
+        foreach(var s in model.Surfaces){
+            bool transp=IsTransparentRole(s.Role);
+            if(s.IsFx) continue; // FX overlays are drawn once by DrawSurfaceFx (additive pass)
+            if(pass==0 && transp) continue; if(pass==1 && !transp) continue;
+            if(!SurfaceVisibleForHit(s, hit, hasBloodBlade)) continue;
+            if(!AnimNodeVisible(s)) continue;
+            bool textured = showTextures && s.TexId!=0;
+            bool useN = showTextures && useNormalMaps && s.NormalId!=0;
+            bool useS = showTextures && s.SpecId!=0;
+            bool useE = showTextures && s.EmissiveId!=0;
+            uint albedoId = textured ? s.TexId : whiteTexId;
+            uint normId = useN ? s.NormalId : whiteTexId;
+            uint specId = useS ? s.SpecId : whiteTexId;
+            uint emId = useE ? s.EmissiveId : whiteTexId;
+            fUniform1i(uHasNormal, useN ? 1 : 0);
+            fUniform1i(uHasSpec, useS ? 1 : 0);
+            fUniform1i(uHasEmissive, useE ? 1 : 0);
+            fUniform1f(uNormalStrength, (s.NormalScale>0)?s.NormalScale:1.0f);
+            float tr = (s.Tint!=null && s.Tint.Length>0)?s.Tint[0]:1f;
+            float tg = (s.Tint!=null && s.Tint.Length>1)?s.Tint[1]:1f;
+            float tb = (s.Tint!=null && s.Tint.Length>2)?s.Tint[2]:1f;
+            if(!textured){ tr*=0.75f; tg*=0.78f; tb*=0.82f; }
+            if(hit && s.Role=="blade_blood"){ tr*=0.95f; tg*=0.72f; tb*=0.72f; }
+            fUniform3f(uTint, tr,tg,tb);
+            float er=(s.EmissiveTint!=null && s.EmissiveTint.Length>0)?s.EmissiveTint[0]:1f;
+            float eg=(s.EmissiveTint!=null && s.EmissiveTint.Length>1)?s.EmissiveTint[1]:1f;
+            float eb=(s.EmissiveTint!=null && s.EmissiveTint.Length>2)?s.EmissiveTint[2]:1f;
+            if(s.Role=="chain_blade" || s.Role=="chain_blood"){ er*=1.35f; eg*=1.35f; eb*=1.35f; }
+            fUniform3f(uEmissiveTint, er,eg,eb);
+            float op=1f;
+            if(transp){
+                fUniform1f(uUseAlbedoAlpha, 1.0f);
+                if(hit && s.Role!="chain_blade"){
+                    double age=(DateTime.UtcNow-lastHit).TotalSeconds;
+                    double fadeStart=0.22;
+                    op = age<=fadeStart ? 1.0f : (float)Math.Max(0.0, Math.Min(1.0, 1.0 - (age-fadeStart)/(HitDuration-fadeStart)));
+                }
+            } else {
+                fUniform1f(uUseAlbedoAlpha, 0.0f);
+            }
+            fUniform1f(uOpacity, op);
+            fUniform1f(uAlphaTest, s.IsHair ? 0.30f : 0.0f);
+            fUniform1f(uIsHair, s.IsHair ? 1.0f : 0.0f);
+            fUniform1f(uHairAmp, s.IsHair ? 0.022f : 0.0f);
+            fUniform1f(uTime, (float)t);
+            fUniform1f(uDarkOrb, s.DarkOrb ? 1.0f : 0.0f);
+            float ocx,ocy,ocz; SurfaceCenter(s,out ocx,out ocy,out ocz);
+            fUniform3f(uOrbCenter, ocx, ocy, ocz);
+            bool useColor = s.UseColor && s.ColorMaskId!=0;
+            fUniform1i(uUseColorMask, useColor ? 1 : 0);
+            fActiveTexture(GL.TEXTURE4); GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, useColor ? s.ColorMaskId : whiteTexId);
+            fActiveTexture(GL.TEXTURE3); GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, emId);
+            fActiveTexture(GL.TEXTURE2); GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, specId);
+            fActiveTexture(GL.TEXTURE1); GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, normId);
+            fActiveTexture(GL.TEXTURE0); GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, albedoId);
+            float uoff=0, voff=0;
+            if(s.AnimType=="uvscroll"){ float spd=s.AnimSpeed>0?s.AnimSpeed:0.8f; uoff=(float)(t*spd*s.AnimDu); voff=(float)(t*spd*s.AnimDv); }
+            else if(s.IsLiquid){ uoff=(float)(t*0.10f); voff=(float)(t*0.18f+Math.Sin(t*1.7+s.AnimPhase)*0.015f); }
+            GL.glPushMatrix();
+            PushSurfaceTransform(s, hit, hitAge, t);
+            PushSurfaceAnim(s);
+            GL.glBegin(GL.TRIANGLES);
+            foreach(var tri in s.Tris){
+                for(int k=0;k<3;k++){
+                    int vi=tri[k]; if(vi<0||vi>=s.Verts.Count) continue;
+                    if(vi<s.UVs.Count) GL.glTexCoord2f(s.UVs[vi][0]*s.UvTileU+uoff, s.UVs[vi][1]*s.UvTileV+voff);
+                    if(vi<s.Normals.Count) GL.glNormal3f(s.Normals[vi][0], s.Normals[vi][1], s.Normals[vi][2]); else GL.glNormal3f(0f,1f,0f);
+                    if(s.IsHair){ float sw=(s.HairSway!=null && vi<s.HairSway.Length)?s.HairSway[vi]:0f; GL.glColor4f(sw,0f,0f,1f); }
+                    var v=s.Verts[vi]; GL.glVertex3f(v[0],v[1],v[2]);
+                }
+            }
+            GL.glEnd();
+            if(s.IsHair) GL.glColor4f(1f,1f,1f,1f);
+            GL.glPopMatrix();
+        }
+        if(pass==1){ GL.glDepthMask(true); GL.glDisable(GL.BLEND); }
+        }
+        fActiveTexture(GL.TEXTURE4); GL.glDisable(GL.TEXTURE_2D);
+        fActiveTexture(GL.TEXTURE3); GL.glDisable(GL.TEXTURE_2D);
+        fActiveTexture(GL.TEXTURE2); GL.glDisable(GL.TEXTURE_2D);
+        fActiveTexture(GL.TEXTURE1); GL.glDisable(GL.TEXTURE_2D);
+        fActiveTexture(GL.TEXTURE0); GL.glDisable(GL.TEXTURE_2D);
+        fUseProgram(0);
+    }
+    void DrawModelLegacy(){ double t=NowSeconds(); bool hit=HitActive(); float hitAge=HitAge(); foreach(var s in model.Surfaces){ if(s.IsFx) continue; if(!SurfaceVisibleForHit(s, hit, hasBloodBlade)) continue; if(!AnimNodeVisible(s)) continue; if(s.TexId!=0 && showTextures){ GL.glEnable(GL.TEXTURE_2D); GL.glBindTexture(GL.TEXTURE_2D, s.TexId); GL.glColor3f(1,1,1); } else { GL.glDisable(GL.TEXTURE_2D); GL.glColor3f(0.75f,0.78f,0.82f); } float uoff=0,voff=0; if(s.AnimType=="uvscroll"){ float spd=s.AnimSpeed>0?s.AnimSpeed:0.8f; uoff=(float)(t*spd*s.AnimDu); voff=(float)(t*spd*s.AnimDv); } else if(s.IsLiquid){ uoff=(float)(t*0.10f); voff=(float)(t*0.18f+Math.Sin(t*1.7+s.AnimPhase)*0.015f); } GL.glPushMatrix(); PushSurfaceTransform(s, hit, hitAge, t); PushSurfaceAnim(s); GL.glBegin(GL.TRIANGLES); foreach(var tr in s.Tris){ for(int k=0;k<3;k++){ int vi=tr[k]; if(vi<0||vi>=s.Verts.Count) continue; if(vi<s.UVs.Count) GL.glTexCoord2f(s.UVs[vi][0]*s.UvTileU+uoff, s.UVs[vi][1]*s.UvTileV+voff); var v=s.Verts[vi]; GL.glVertex3f(v[0],v[1],v[2]); } } GL.glEnd(); GL.glPopMatrix(); } GL.glDisable(GL.TEXTURE_2D); }
+    void MaybeRunAudit(){
+        if(string.IsNullOrEmpty(auditDir) || auditStarted) return;
+        auditStarted=true;
+        try{ RunAudit(); }catch(Exception ex){ Log("AUDIT ERR "+ex.Message+" "+ex.StackTrace); }
+        try{ Close(); }catch{}
+    }
+    static string CleanTexName(string s){ return Path.GetFileNameWithoutExtension((s??"").Replace('\\','/')); }
+    void RunAudit(){
+        string outFile = string.IsNullOrEmpty(auditOut) ? Path.Combine(Path.GetTempPath(), "qlive_audit.tsv") : auditOut;
+        try { Application.DoEvents(); SetupProjection(); RenderGL(); } catch {}
+        var sb = new StringBuilder();
+        sb.AppendLine("name\tsurfaces\ttris\tdimsX\tdimsY\tdimsZ\talbMiss\tnmMiss\tspecMiss\temMiss\tfuzzy\tfxRemoved\tanim\tclips\tidle\tshoot\treload\tfireKind\tinterval\terror");
+        var files = Directory.GetFiles(auditDir, "*.qcm1").Concat(Directory.GetFiles(auditDir, "*.md3")).OrderBy(x=>x).ToList();
+        if(!string.IsNullOrEmpty(shotsDir)) Directory.CreateDirectory(shotsDir);
+        int count=0, issues=0;
+        var sw=Stopwatch.StartNew();
+        foreach(var f in files){
+            string name=Path.GetFileNameWithoutExtension(f); string err="";
+            try{
+                var m = LoadModel(f); model=m; currentModelPath=f; lastHit=DateTime.MinValue; lastShot=DateTime.MinValue; lastAutoHit=DateTime.MinValue; autoAttack=false; autoFire=false;
+                try{ AutoApplySkinsAndMaterials(f); }catch{}
+                RefreshAccessories();
+                if(m.Surfaces.Count==0) throw new Exception("no surfaces");
+                int albMiss=0, nmMiss=0, specMiss=0, emMiss=0; var fuzzy=new List<string>(); int bodyCount=0;
+                foreach(var s in m.Surfaces){
+                    string expAlb=CleanTexName(s.TexName);
+                    uint aId=s.TexId, nId=ResolveOrZero(s.NormalId), sId=ResolveOrZero(s.SpecId), eId=ResolveOrZero(s.EmissiveId);
+                    if(aId==0){ albMiss++; } else { string got; if(texIdPath.TryGetValue(aId, out got)){ string gb=Path.GetFileNameWithoutExtension(got); if(!string.Equals(gb,expAlb,StringComparison.OrdinalIgnoreCase)) fuzzy.Add(expAlb+"->"+gb); } }
+                    if(!string.IsNullOrEmpty(s.NormalName)){ string expN=CleanTexName(s.NormalName); uint idn=ResolveOrZero(s.NormalId); string got; if(idn!=0 && texIdPath.TryGetValue(idn, out got)){ string gb=Path.GetFileNameWithoutExtension(got); if(!string.Equals(gb,expN,StringComparison.OrdinalIgnoreCase)) fuzzy.Add(expN+"->"+gb); } }
+                    if(!string.IsNullOrEmpty(s.SpecName)){ string expS=CleanTexName(s.SpecName); uint ids=ResolveOrZero(s.SpecId); string got; if(ids!=0 && texIdPath.TryGetValue(ids, out got)){ string gb=Path.GetFileNameWithoutExtension(got); if(!string.Equals(gb,expS,StringComparison.OrdinalIgnoreCase)) fuzzy.Add(expS+"->"+gb); } }
+                    bool isFx = s.Role=="fx_trail"||s.Role=="fx_blood"||s.Role=="fx_flash"||s.Role=="chain"||s.Role=="chain_blade"||s.Role=="chain_blood"||s.Role=="blade"||s.Role=="blade_blood";
+                    if(isFx) continue; bodyCount++;
+                    if(nId==0) nmMiss++;
+                    if(sId==0) specMiss++;
+                    if(eId==0) emMiss++;
+                }
+                wProfile=null; InitWeaponFire(m);
+                string fireKind = wProfile!=null ? wProfile.Kind : "none"; float fireInterval = wProfile!=null ? wProfile.Interval : 0f;
+                float dx=m.MaxX-m.MinX, dy=m.MaxY-m.MinY, dz=m.MaxZ-m.MinZ;
+                string dims = dx.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"x"+dy.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"x"+dz.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture);
+                // animation picks
+                InitAnim();
+                if(startupAnimFrame>=0f && champAnim && champClip!=null){
+                    float af=Math.Max(0f,Math.Min((float)(champClip.SampleCount-1),startupAnimFrame));
+                    animPlaying=false; ApplyChampFrame(af); champLastPos=af;
+                }
+                if(!string.IsNullOrEmpty(startupAccessory)){
+                    AccessoryDef ad;
+                    if(LookupAccessoryDef(startupAccessory, out ad)){
+                        if(ad.Kind=="boardskin") ApplyHoverboardSkin(ad.Item);
+                        else { AttachAccessory(ad); try{ model.CalcBounds(); }catch{} }
+                    }
+                    else Log("ACC startup not found "+startupAccessory);
+                }
+                string anim = (m.Anim!=null && m.Anim.Clips.Count>0) ? "1" : "0"; int clips = m.Anim!=null?m.Anim.Clips.Count:0;
+                string rel = clipReloadSeq!=null && clipReloadSeq.Count>0 ? ReloadSeqLabel() : "-";
+                if(m.Anim==null && System.Text.RegularExpressions.Regex.IsMatch(name,"^wpn_",System.Text.RegularExpressions.RegexOptions.IgnoreCase) && !System.Text.RegularExpressions.Regex.IsMatch(name,"gauntlet",System.Text.RegularExpressions.RegexOptions.IgnoreCase) && !System.Text.RegularExpressions.Regex.IsMatch(name,"_tp$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){ err+="noanim;"; }
+                if(albMiss>0) err+="albMiss;";
+                if(fuzzy.Count>0) err+="fuzzy;";
+                if(!(dx>0.1f && dy>0.1f && dz>0.1f) || Math.Max(dx,Math.Max(dy,dz))>10000f) err+="bbox;";
+                if(err.Length>0) issues++;
+                sb.AppendLine(string.Join("\t", new string[]{ name, m.Surfaces.Count.ToString(), m.Surfaces.Sum(s=>s.Tris.Count).ToString(), dims.Split('x')[0], dims.Split('x')[1], dims.Split('x')[2], albMiss.ToString(), nmMiss.ToString(), specMiss.ToString(), emMiss.ToString(), fuzzy.Count>0?string.Join(",",fuzzy.Distinct().Take(8).ToArray()):"-", lastFxRemoved.ToString(), anim, clips.ToString(), string.IsNullOrEmpty(clipIdleName)?"-":clipIdleName, string.IsNullOrEmpty(clipShootName)?"-":clipShootName, rel, fireKind, fireInterval.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture), err.Length>0?err:"ok" }));
+                if(!string.IsNullOrEmpty(shotsDir)){
+                    yaw=float.IsNaN(startupYaw)?35f:startupYaw; pitch=float.IsNaN(startupPitch)?20f:startupPitch; dist=startupDist>0f?startupDist:28f; useLighting=true; showTextures=true;
+                    SaveScreenshot(Path.Combine(shotsDir, name+".png"));
+                }
+                count++;
+                if(count%20==0) Log("AUDIT progress "+count+"/"+files.Count+" elapsed="+sw.Elapsed.TotalSeconds.ToString("0")+"s");
+            }catch(Exception ex){
+                issues++; sb.AppendLine(name+"\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\t0\t0\t0\t-\t-\t-\t-\t0\tEXC:"+ex.Message);
+                Log("AUDIT EXC "+name+" "+ex.Message);
+            }
+        }
+        File.WriteAllText(outFile, sb.ToString(), Encoding.UTF8);
+        Log("AUDIT DONE models="+count+" issues="+issues+" file="+outFile+" sec="+sw.Elapsed.TotalSeconds.ToString("0"));
+    }
+    uint ResolveOrZero(uint id){ return id; }
+    protected override void OnFormClosed(FormClosedEventArgs e){ if(hglrc!=IntPtr.Zero) GL.wglDeleteContext(hglrc); base.OnFormClosed(e); }
+}
+class App { [STAThread] static void Main(string[] args){ Application.EnableVisualStyles(); Application.Run(new ViewerForm(args)); } }

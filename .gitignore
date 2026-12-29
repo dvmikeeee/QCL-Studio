@@ -1,0 +1,11 @@
+# Local runtime artifacts (contain user/game data)
+ModelViewerNative.log
+screenshots/
+projectiles/
+*.log
+
+# Build outputs (the release executable is committed intentionally)
+*.new.exe
+bin/
+obj/
+.vs/
