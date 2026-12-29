@@ -1,6 +1,6 @@
-# ModelViewerNative
+# ModelViewerNative by mijkeeee
 
-**Version 1.0.0** — Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions.
+**Version 1.0.4** — Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions.
 
 `ModelViewerNative` is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -65,11 +65,11 @@ Every release updates `VERSION`, `CHANGELOG.md`, the assembly metadata (`Assembl
 
 ## Author and Copyright
 
-Copyright © 2026 **promi**. All rights reserved.
+Copyright © 2026 **mijkeeee**. All rights reserved.
 
 Licensed under the **PolyForm Noncommercial License 1.0.0** — see `LICENSE` and `NOTICE`.
 
-Non-commercial use only. Modification, creation of your own non-commercial variants/forks, improvements, patches and feature suggestions are allowed. Any use, copy, modification, fork or distribution must retain `LICENSE` and `NOTICE`, credit the original author **promi**, and include a link to https://github.com/dvmikeeee/ModelViewerNative. See `LICENSING.md` for details.
+Non-commercial use only. Modification, creation of your own non-commercial variants/forks, improvements, patches and feature suggestions are allowed. Any use, copy, modification, fork or distribution must retain `LICENSE` and `NOTICE`, credit the original author **mijkeeee**, and include a link to https://github.com/dvmikeeee/ModelViewerNative. See `LICENSING.md` for details.
 
 ## Legal Notice
 

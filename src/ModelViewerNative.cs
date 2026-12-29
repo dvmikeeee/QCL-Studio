@@ -13,15 +13,15 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ModelViewerNative")]
 [assembly: AssemblyDescription("Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets")]
-[assembly: AssemblyCompany("promi")]
-[assembly: AssemblyProduct("ModelViewerNative")]
-[assembly: AssemblyCopyright("Copyright (c) 2026 promi. All rights reserved.")]
+[assembly: AssemblyCompany("mijkeeee")]
+[assembly: AssemblyProduct("ModelViewerNative by mijkeeee")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 mijkeeee. All rights reserved.")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
-[assembly: AssemblyInformationalVersion("1.0.3")]
+[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyFileVersion("1.0.4.0")]
+[assembly: AssemblyInformationalVersion("1.0.4")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -329,9 +329,11 @@ class MiniJson {
 
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "ModelViewerNative";
-    public const string AppVersion = "1.0.3";
-    public const string AppAuthor = "promi";
-    public const string AppCopyright = "Copyright (c) 2026 promi";
+    public const string AppBrand = "by mijkeeee";
+    public const string AppDisplayName = AppName + " " + AppBrand;
+    public const string AppVersion = "1.0.4";
+    public const string AppAuthor = "mijkeeee";
+    public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
     public const string AppOrigin = "https://github.com/dvmikeeee/ModelViewerNative";
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
@@ -400,8 +402,8 @@ class ViewerForm : Form, IMessageFilter {
     GL.CreateProgramFn fCreateProgram; GL.AttachShaderFn fAttachShader; GL.LinkProgramFn fLinkProgram; GL.GetProgramivFn fGetProgramiv; GL.GetProgramInfoLogFn fGetProgramInfoLog;
     GL.UseProgramFn fUseProgram; GL.GetUniformLocationFn fGetUniformLocation; GL.Uniform1iFn fUniform1i; GL.Uniform1fFn fUniform1f; GL.Uniform3fFn fUniform3f; GL.ActiveTextureFn fActiveTexture;
     void ShowAppInfo(string section){
-        var dlg = new Form{Text=AppName + " v" + AppVersion, Width=700, Height=620, StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, BackColor=Color.FromArgb(24,28,34), ForeColor=Color.Gainsboro, Font=new Font("Segoe UI",9f)};
-        var title = new Label{Text=AppName + " v" + AppVersion, Font=new Font("Segoe UI",16f,FontStyle.Bold), ForeColor=Color.White, Left=20, Top=14, Width=640, Height=34};
+        var dlg = new Form{Text=AppDisplayName + " v" + AppVersion, Width=700, Height=620, StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, BackColor=Color.FromArgb(24,28,34), ForeColor=Color.Gainsboro, Font=new Font("Segoe UI",9f)};
+        var title = new Label{Text=AppDisplayName + " v" + AppVersion, Font=new Font("Segoe UI",16f,FontStyle.Bold), ForeColor=Color.White, Left=20, Top=14, Width=640, Height=34};
         var subtitle = new Label{Text="Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions assets", ForeColor=Color.FromArgb(170,200,220), Left=20, Top=48, Width=640, Height=22};
         var tabs = new TabControl{Left=20, Top=78, Width=646, Height=450};
         var descPage = new TabPage("Description"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
@@ -429,15 +431,15 @@ class ViewerForm : Form, IMessageFilter {
         var aboutPage = new TabPage("About us"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
         string aboutText =
             "ABOUT US\r\n" +
-            "ModelViewerNative is an independent, unofficial fan-made project created and maintained by promi.\r\n\r\n" +
-            "Author: promi\r\n" +
+            "ModelViewerNative by mijkeeee is an independent, unofficial fan-made project created and maintained by mijkeeee.\r\n\r\n" +
+            "Author: mijkeeee\r\n" +
             "Copyright: " + AppCopyright + ". All rights reserved.\r\n" +
             "Version: " + AppVersion + "\r\n" +
             "License: " + AppLicense + "\r\n" +
             "Original repository: " + AppOrigin + "\r\n\r\n" +
             "LICENSE AND ATTRIBUTION\r\n" +
             " Non-commercial use only. Modification, creation of your own non-commercial variants/forks, improvements, patches, pull requests, bug reports and feature suggestions are allowed.\r\n" +
-            " Any use, copy, modification, fork or distribution must retain LICENSE and NOTICE, credit the original author promi, and include a link to the original repository above.\r\n" +
+            " Any use, copy, modification, fork or distribution must retain LICENSE and NOTICE, credit the original author mijkeeee, and include a link to the original repository above.\r\n" +
             " Commercial use is prohibited without prior written permission from the copyright holder.\r\n\r\n" +
             "CONTRIBUTIONS AND FEEDBACK\r\n" +
             " Improvement proposals, fixes and new feature ideas are welcome: open an issue or pull request in the original repository, or contact the author there.\r\n\r\n" +
@@ -459,9 +461,9 @@ class ViewerForm : Form, IMessageFilter {
         dlg.ShowDialog(this);
     }
     public ViewerForm(string[] args){
-        Text = AppName + " v" + AppVersion + " - Native Model Viewer"; Width=1500; Height=900; StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(30,34,40); ForeColor=Color.Gainsboro; Font=new Font("Segoe UI",9f);
+        Text = AppDisplayName + " v" + AppVersion + " - Native Model Viewer"; Width=1500; Height=900; StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(30,34,40); ForeColor=Color.Gainsboro; Font=new Font("Segoe UI",9f);
         exeDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-        logPath = Path.Combine(exeDir, "ModelViewerNative.log"); Log("START " + AppName + " v" + AppVersion + " | " + AppCopyright + " | " + AppLicense);
+        logPath = Path.Combine(exeDir, "ModelViewerNative.log"); Log("START " + AppDisplayName + " v" + AppVersion + " | " + AppCopyright + " | " + AppLicense);
         menu = new MenuStrip();
         var file = new ToolStripMenuItem("File");
         var open = new ToolStripMenuItem("Open MD3/QCM1..."); open.Click+=(s,e)=>OpenDialog();
