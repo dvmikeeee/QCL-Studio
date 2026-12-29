@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -329,10 +329,11 @@ class MiniJson {
 
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "ModelViewerNative";
-    public const string AppVersion = "1.0.0";
+    public const string AppVersion = "1.0.1";
     public const string AppAuthor = "promi";
     public const string AppCopyright = "Copyright (c) 2026 promi";
-    public const string AppLicense = "MIT License";
+    public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
+    public const string AppOrigin = "https://github.com/dvmikeeee/ModelViewerNative";
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
@@ -417,7 +418,9 @@ class ViewerForm : Form, IMessageFilter {
                 "Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets.\n" +
                 "Viewer: QCM1/MD3, third-person weapons, champions, skins, accessories, companions, hair, FX layers, screenshots, batch QL MD3 conversion.\n\n" +
                 AppCopyright + ". All rights reserved.\n" +
-                "License: " + AppLicense + "\n\n" +
+                "License: " + AppLicense + "\n" +
+                "Original project: " + AppOrigin + "\n\n" +
+                "Non-commercial use only. Any copy, modification or fork must credit promi and link to the original repository above.\n\n" +
                 "Unofficial fan tool. Quake Champions and Quake Live are trademarks of their respective owners; game assets are not included.",
                 "About " + AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         };

@@ -67,7 +67,9 @@ Every release updates `VERSION`, `CHANGELOG.md`, the assembly metadata (`Assembl
 
 Copyright © 2026 **promi**. All rights reserved.
 
-Licensed under the **MIT License** — see `LICENSE`. Licensing alternatives are discussed in `LICENSING.md`.
+Licensed under the **PolyForm Noncommercial License 1.0.0** — see `LICENSE` and `NOTICE`.
+
+Non-commercial use only. Any use, copy, modification, fork or distribution must retain `LICENSE` and `NOTICE`, credit the original author **promi**, and include a link to https://github.com/dvmikeeee/ModelViewerNative. See `LICENSING.md` for details.
 
 ## Legal Notice
 

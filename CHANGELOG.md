@@ -3,6 +3,14 @@
 All notable changes to ModelViewerNative are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.1] - 2026-12-29
+
+### Changed
+
+- Switched license from MIT to **PolyForm Noncommercial License 1.0.0** (non-commercial use only).
+- Added mandatory attribution notice (`NOTICE`): credit **promi** and link to the original repository https://github.com/dvmikeeee/ModelViewerNative on any use/copy/modification/fork/distribution.
+- Updated About dialog, license metadata and app version to 1.0.1.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
