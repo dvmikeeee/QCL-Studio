@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -329,7 +329,7 @@ class MiniJson {
 
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "ModelViewerNative";
-    public const string AppVersion = "1.0.1";
+    public const string AppVersion = "1.0.2";
     public const string AppAuthor = "promi";
     public const string AppCopyright = "Copyright (c) 2026 promi";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -420,7 +420,8 @@ class ViewerForm : Form, IMessageFilter {
                 AppCopyright + ". All rights reserved.\n" +
                 "License: " + AppLicense + "\n" +
                 "Original project: " + AppOrigin + "\n\n" +
-                "Non-commercial use only. Any copy, modification or fork must credit promi and link to the original repository above.\n\n" +
+                "Non-commercial use only. Modification, non-commercial forks/variants, improvements and pull requests/feature suggestions are allowed with attribution.\n" +
+                "Any copy, modification or fork must credit promi and link to the original repository above.\n\n" +
                 "Unofficial fan tool. Quake Champions and Quake Live are trademarks of their respective owners; game assets are not included.",
                 "About " + AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         };

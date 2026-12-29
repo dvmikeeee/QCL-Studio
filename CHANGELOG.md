@@ -3,6 +3,13 @@
 All notable changes to ModelViewerNative are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.2] - 2026-12-29
+
+### Changed
+
+- Clarified license/attribution terms: explicitly allowed modification, creation of non-commercial forks/variants, improvements and submission of patches, pull requests, bug reports and feature suggestions under PolyForm Noncommercial 1.0.0 with attribution.
+- Updated About dialog and version metadata to 1.0.2.
+
 ## [1.0.1] - 2026-12-29
 
 ### Changed

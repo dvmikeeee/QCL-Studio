@@ -14,9 +14,15 @@ Any use, copy, modification, fork or distribution of this software (or a substan
 2. clearly credit the original author **promi**;
 3. include a visible link to the original repository: https://github.com/dvmikeeee/ModelViewerNative
 
-## Non-commercial use
+## Non-commercial use with improvements
 
-The software is licensed under the PolyForm Noncommercial License 1.0.0. Commercial use is prohibited without prior written permission from the copyright holder.
+Subject to the PolyForm Noncommercial 1.0.0 terms and attribution above, you are allowed to:
+
+- modify the source code and create your own non-commercial variants/forks;
+- improve and extend the application and share those improvements;
+- submit patches, pull requests, bug reports, feature proposals and suggestions for further development.
+
+The original author welcomes improvement proposals and contributions; attribution to the original project remains mandatory.
 
 ## Third-party trademarks
 
