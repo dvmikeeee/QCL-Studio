@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.7.0")]
-[assembly: AssemblyFileVersion("1.0.7.0")]
-[assembly: AssemblyInformationalVersion("1.0.7")]
+[assembly: AssemblyVersion("1.0.8.0")]
+[assembly: AssemblyFileVersion("1.0.8.0")]
+[assembly: AssemblyInformationalVersion("1.0.8")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -331,7 +331,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.7";
+    public const string AppVersion = "1.0.8";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -3636,8 +3636,136 @@ void main(){
             Log("FIRE profile "+(m.Name??"")+" kind="+wProfile.Kind+" interval="+wProfile.Interval+" axis="+weaponAxis+" dir="+weaponDir+" muzzle="+mu[0].ToString("0.###")+","+mu[1].ToString("0.###")+","+mu[2].ToString("0.###")+" model="+(wProfile.Model??"-")+" ms="+wProfile.ModelScale+" spin="+wProfile.Spin+" s="+modelR.ToString("0.###"));
         }catch(Exception ex){ Log("FIRE INIT ERR "+ex.Message); wProfile=null; }
     }
+    // __FIRE_TABLE_START__
+    static readonly string[] WeaponFireTable = new string[] {
+            "armagon_laser_01_00|plasma|wpn_nail_laser_bolt|0.3|7.5|0|0.12|0.7|1,0.3,0.25|0.3|640|0.2|12|0.17|1|0.07|0.02|0|9|0",
+            "bubbles_gun_01_00|water|wpn_nail_bubble|0.11|5.2|1.4|0.12|0.5|0.75,0.95,1|0.21|210|0.22|11|0.2|1|0.07|0.02|0|9|0",
+            "chaingun_01_00|mg||0.055|5|0|0.15|0.6|1,0.62,0.3|0.3|100|0|8|0.2|1|0.07|0.035|1|9|0",
+            "crossbow_valentine_01_00|arrow|wpn_nail_flechette|0.65|8|0|0.09|1.2|1,0.78,0.5|0.34|560|0.04|8|0.15|1|0.07|0.02|0|9|0",
+            "etf_rifle_01_00|mg||0.09|5|0|0.075|0.6|1,0.7,0.35|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
+            "gauntlet_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "gauntlet_02_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "gauntlet_03_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "gauntlet_organic_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "gauntlet_qc2021_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "ice_gun_01_00|ice|wpn_nail_ice|0.3|5.2|0|0.13|0.5|0.55,0.9,1|0.22|280|0.16|9|0.18|1|0.07|0.02|0|9|0",
+            "lightning_gun_01_00|beam||0.082|0|0|0.1|1|0.45,0.75,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_02_00|beam||0.075|0|0|0.1|1|0.55,0.82,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_03_00|beam||0.092|0|0|0.1|1|1,0.75,0.35|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_00|beam||0.075|0|0|0.1|1|1,0.45,0.25|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_01|beam||0.075|0|0|0.1|1|1,0.62,0.28|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_02|beam||0.075|0|0|0.1|1|0.9,0.4,0.55|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_05_00|beam||0.075|0|0|0.1|1|0.95,0.8,0.45|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_organic_01_00|beam||0.08|0|0|0.1|1|0.5,0.95,0.65|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_valentine_01_00|beam||0.07|0|0|0.1|1|1,0.5,0.8|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_valentine_v2_01_00|beam||0.07|0|0|0.1|1|0.9,0.45,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "machine_gun_01_00|mg||0.075|5|0|0.12|0.6|1,0.85,0.5|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
+            "machine_gun_02_00|mg||0.075|5|0|0.12|0.6|0.55,0.85,1|0.3|100|0|8|0.2|1|0.07|0.025|1|9|0",
+            "machine_gun_03_00|mg||0.075|5|0|0.12|0.6|0.65,1,0.65|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
+            "machine_gun_04_00|mg||0.075|5|0|0.12|0.6|1,0.6,0.85|0.3|100|0|8|0.2|1|0.07|0.025|1|9|0",
+            "machine_gun_05_00|mg||0.075|5|0|0.12|0.6|1,0.55,0.35|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
+            "machine_gun_06_00|mg||0.075|5|0|0.12|0.6|0.5,0.9,1|0.3|100|0|8|0.2|1|0.07|0.025|1|9|0",
+            "machine_gun_etqw_n80_01|mg||0.06|5|0|0.13|0.6|1,0.7,0.32|0.3|100|0|8|0.2|1|0.07|0.03|1|9|0",
+            "machine_gun_qc2026_01_00|mg||0.08|5|0|0.11|0.6|0.6,0.85,1|0.3|100|0|8|0.2|1|0.07|0.015|1|9|0",
+            "nailgun_01_00|nail|wpn_nail|0.085|8.5|0|0.055|0.45|0.75,0.85,1|0.32|520|0.06|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_02_00|nail|wpn_nail|0.07|9|0|0.055|0.5|0.6,0.95,0.9|0.34|600|0.08|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_03_00|nail|wpn_nail|0.085|8.5|0|0.055|0.45|0.9,0.85,0.6|0.3|520|0.06|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_04_00|nail|wpn_nail|0.08|8.7|0|0.055|0.45|0.7,1,0.7|0.31|560|0.06|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_05_00|nail|wpn_nail|0.065|9.2|0|0.06|0.5|1,0.75,0.45|0.34|640|0.08|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_06_00|plasma|wpn_nail_plasma|0.1|7|0|0.1|0.6|0.35,0.75,1|0.32|520|0.18|14|0.17|1|0.07|0.02|0|9|0",
+            "nailgun_hyperblaster_q4_00|plasma|wpn_nail_hyperbolt|0.09|7.5|0|0.09|0.5|0.45,0.65,1|0.27|640|0.22|16|0.16|1|0.07|0.02|0|9|0",
+            "nailgun_qc2026_01_00|nail|wpn_nail|0.075|8.6|0|0.055|0.45|0.5,0.9,1|0.33|560|0.07|8|0.11|1|0.07|0.02|0|9|0",
+            "nailgun_qc_2022|nail|wpn_nail|0.07|8.8|0|0.055|0.45|0.9,0.75,1|0.33|540|0.06|8|0.11|1|0.07|0.02|0|9|0",
+            "napalm_01_00|flame|wpn_bolt_napalm|0.65|4.2|1.4|0.17|1.2|1,0.5,0.12|0.26|190|0.26|13|0.24|1|0.07|0.02|0|9|0",
+            "organic_gun_01_00|nail|wpn_nail_organic|0.17|7.6|0|0.075|0.55|0.8,1,0.45|0.3|420|0.12|12|0.12|1|0.07|0.02|0|9|0",
+            "phalanx_cannon_01_00|orb|wpn_nail_plasma|0.5|4.8|0|0.16|1.4|1,0.6,0.2|0.36|130|0.22|9|0.24|1|0.07|0.02|0|9|0",
+            "q1_grenade_launcher_01_00|grenade|wpn_swarm_grenade|0.6|3.1|4.6|0.14|1.4|0.55,0.95,0.45|0.26|300|0.08|8|0.36|1|0.07|0.02|0|9|0",
+            "q1_railgun_01_00|rail||0.7|0|0|0.1|1|0.55,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "q2_bfg_01_00|bfg|wpn_rocket_q2bfg|0.8|3|0|0.23|2|0.3,0.95,0.45|0.55|120|0.2|10|0.34|1|0.07|0.02|0|9|0",
+            "q2_blaster_01_00|plasma|wpn_nail_plasma|0.22|6.5|0|0.1|0.5|0.35,0.7,1|0.24|500|0.18|14|0.17|1|0.07|0.02|0|9|0",
+            "q2_disruptor_01_00|orb|wpn_rocket_disruptor|0.55|5.4|0|0.16|1.5|0.45,0.9,1|0.32|160|0.22|9|0.25|1|0.07|0.02|0|9|0",
+            "q2_gauntlet_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "q2_hyperblaster_01_00|plasma|wpn_nail_hyperbolt_q2|0.09|7.5|0|0.09|0.5|0.3,0.78,1|0.25|640|0.22|16|0.16|1|0.07|0.02|0|9|0",
+            "q2_machine_gun_01_00|mg||0.075|5|0|0.12|0.6|0.9,0.8,0.6|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
+            "q2_railgun_01_00|rail||0.62|0|0|0.1|1|0.35,0.75,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "q2_rocketlauncher|rocket|wpn_rocket|0.58|4.6|0|0.16|2.4|0.6,0.8,1|0.5|46|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q2_shotgun_01_00|shotgun||0.45|5|0|0.18|2.8|0.85,0.7,0.45|0.3|100|0|8|0.2|1|0.07|0.2|1|12|1",
+            "q3_bfg_01_00|bfg|wpn_rocket_q3bfg|0.8|3|0|0.23|2|0.35,1,0.35|0.55|120|0.2|10|0.34|1|0.07|0.02|0|9|0",
+            "q3_rl_detailed_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.6,0.3|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q3_shotgun_detailed_01_00|shotgun||0.5|5|0|0.18|2.8|0.8,0.92,1|0.3|100|0|8|0.2|1|0.07|0.2|1|11|1",
+            "q3_team_rl_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|0.7,0.85,1|0.5|52|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q3_team_vulkan_01_00|mg||0.05|5|0|0.15|0.6|1,0.45,0.25|0.3|100|0|8|0.2|1|0.07|0.04|1|9|0",
+            "q3_tribolt_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.85,0.55,1|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "q4_supper_shotgun_01_00|shotgun||0.55|5|0|0.18|2.8|0.75,0.85,1|0.3|100|0|8|0.2|1|0.07|0.2|1|14|1",
+            "q4_tribolt_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.6,0.9,1|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "qlive_heavymachine_gun_01_00|mg||0.055|5|0|0.15|0.6|1,0.62,0.3|0.3|100|0|8|0.2|1|0.07|0.03|1|9|0",
+            "quake2_lightgun_01_00|beam||0.08|0|0|0.1|1|0.45,0.8,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "quake4_pistol_00|plasma|wpn_nail_laser_bolt|0.28|7|0|0.09|0.5|0.55,0.85,1|0.24|560|0.18|14|0.17|1|0.07|0.02|0|9|0",
+            "railgun_01_00|rail||0.62|0|0|0.1|1|0.35,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_02_00|rail||0.62|0|0|0.1|1|1,0.35,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_03_00_flowers|rail||0.62|0|0|0.1|1|1,0.55,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_03_00|rail||0.62|0|0|0.1|1|0.65,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_04_00|rail||0.6|0|0|0.1|1|0.95,0.85,0.45|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_05_00|rail||0.62|0|0|0.1|1|1,0.4,0.35|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_06_00|rail||0.58|0|0|0.1|1|0.7,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_organic_01_00|rail||0.65|0|0|0.1|1|0.4,1,0.55|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_quake3_01_00|rail||0.65|0|0|0.1|1|0.45,1,0.7|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "ripper_01_00|ripper|wpn_nail_flechette|0.1|9|0|0.075|0.65|1,0.35,0.75|0.34|1000|0.12|8|0.16|1|0.07|0.02|0|9|0",
+            "rl_iceballs_01_00|ice|wpn_rocket_ice|0.55|4.3|0|0.17|2|0.55,0.85,1|0.32|150|0.12|8|0.24|1|0.07|0.02|0|9|0",
+            "rocket_launcher_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.55,0.2|0.5|42|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_02_00_hearts|rocket|wpn_rocket_heart|0.55|4.6|0|0.16|2.4|1,0.35,0.55|0.31|100|0.1|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_02_00|rocket|wpn_rocket|0.54|4.6|0|0.16|2.4|1,0.65,0.25|0.48|60|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_03_00|rocket|wpn_rocket|0.52|4.6|0|0.16|2.4|1,0.75,0.35|0.46|70|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_04_00|rocket|wpn_rocket|0.5|4.6|0|0.16|2.4|1,0.45,0.85|0.46|55|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_05_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|0.6,0.8,1|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_06_00|rocket|wpn_rocket|0.52|4.6|0|0.16|2.4|0.55,0.9,1|0.5|48|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_etqw_n72_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.72,0.3|0.46|48|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_organic_01_00|rocket|wpn_rocket_organic|0.6|4.2|0|0.16|2.4|0.6,1,0.45|0.38|55|0.08|7|0.28|1|0.07|0.02|0|9|0",
+            "shambler_hand_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "shotgun_01_00|shotgun||0.5|5|0|0.18|2.8|1,0.78,0.38|0.3|100|0|8|0.2|1|0.07|0.2|1|9|1",
+            "shotgun_02_00|shotgun||0.48|5|0|0.18|2.8|0.95,0.8,0.5|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_03_00|shotgun||0.48|5|0|0.18|2.8|0.8,0.9,1|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_04_00|shotgun||0.5|5|0|0.18|2.8|1,0.75,0.35|0.3|100|0|8|0.2|1|0.07|0.2|1|11|1",
+            "shotgun_05_00|shotgun||0.52|5|0|0.18|2.8|1,0.65,0.85|0.3|100|0|8|0.2|1|0.07|0.2|1|12|1",
+            "shotgun_06_00|shotgun||0.5|5|0|0.18|2.8|0.85,1,0.75|0.3|100|0|8|0.2|1|0.07|0.2|1|9|1",
+            "shotgun_07_00|shotgun||0.48|5|0|0.18|2.8|1,0.9,0.65|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_08_00|shotgun||0.48|5|0|0.18|2.8|0.7,0.8,1|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_etqw_n22_01|shotgun||0.45|5|0|0.18|2.8|1,0.72,0.32|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_q3_arena_01_00|shotgun||0.5|5|0|0.18|2.8|0.8,0.92,1|0.3|100|0|8|0.2|1|0.07|0.2|1|11|1",
+            "shotgun_qc2023|shotgun||0.48|5|0|0.18|2.8|0.65,0.9,1|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "shotgun_qc2026_01_00|shotgun||0.48|5|0|0.18|2.8|0.65,0.9,1|0.3|100|0|8|0.2|1|0.07|0.2|1|10|1",
+            "strogg_darkmatter_01_00|orb|wpn_rocket_darkmatter|0.55|4.6|0|0.16|1.5|0.72,0.35,1|0.44|160|0.22|9|0.25|1|0.07|0.02|0|9|0",
+            "strogg_pistol_01_00|plasma|wpn_nail_laser_bolt|0.32|7.2|0|0.09|0.5|0.5,0.85,1|0.24|560|0.18|14|0.17|1|0.07|0.02|0|9|0",
+            "tribolt_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|1,0.62,0.3|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "tribolt_02_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.65,1,0.45|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "tribolt_03_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|1,0.45,0.75|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "tribolt_qc_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.95,0.85,0.4|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
+            "water_balloons_gun_01_00|water|wpn_waterballoon_pjl|0.6|4.6|2.4|0.18|0.8|0.35,0.7,1|0.27|130|0.05|8|0.26|1|0.07|0.02|0|9|0",
+            "water_gun_01_00|water|wpn_nail_bubble|0.055|7.6|0.7|0.085|0.4|0.45,0.8,1|0.095|340|0.25|16|0.13|1|0.07|0.02|0|9|0",
+            "water_gun_launcher_01_00|water|wpn_waterballoon_pjl|0.6|4.4|2.5|0.18|0.8|0.35,0.7,1|0.27|130|0.05|8|0.26|1|0.07|0.02|0|9|0",
+            "waterjet_gun_01_00|water|wpn_nail_bubble|0.05|8|0.4|0.075|0.4|0.4,0.85,1|0.09|380|0.25|16|0.12|1|0.07|0.02|0|9|0",
+    };
+    // __FIRE_TABLE_END__
+    static Dictionary<string,string[]> weaponFireTable=null;
+    static float WpNum(string s,float d){ float v; return float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)?v:d; }
+    static void EnsureWeaponFireTable(){
+        if(weaponFireTable!=null) return;
+        var d=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+        foreach(var line in WeaponFireTable){ var f=line.Split('|'); if(f!=null && f.Length>=20) d[f[0]]=f; }
+        weaponFireTable=d;
+    }
+    static void ApplyWeaponFireRow(WProfile p,string[] f){
+        p.Kind=f[1]; p.Model=f[2];
+        p.Interval=WpNum(f[3],0.25f); p.Speed=WpNum(f[4],5f); p.Gravity=WpNum(f[5],0f); p.Size=WpNum(f[6],0.1f); p.Recoil=WpNum(f[7],1f);
+        var c=(f[8]??"").Split(',');
+        p.R=WpNum(c.Length>0?c[0]:"1",1f); p.G=WpNum(c.Length>1?c[1]:"0.8",0.8f); p.B=WpNum(c.Length>2?c[2]:"0.4",0.4f);
+        p.ModelScale=WpNum(f[9],0.3f); p.Spin=WpNum(f[10],100f); p.Pulse=WpNum(f[11],0f); p.PulseRate=WpNum(f[12],8f); p.Life=WpNum(f[13],0.2f);
+        p.Burst=(int)Math.Round(WpNum(f[14],1f)); p.BurstGap=WpNum(f[15],0.07f); p.Spread=WpNum(f[16],0.02f); p.Shells=WpNum(f[17],0f)>0.5f; p.Pellets=(int)Math.Round(WpNum(f[18],9f)); p.Pump=WpNum(f[19],0f)>0.5f;
+    }
     WProfile DetectWeaponProfile(string name){
         string n=(name??"").ToLowerInvariant();
+        EnsureWeaponFireTable();
+        string[] exact; if(weaponFireTable.TryGetValue(n,out exact)){ var ep=new WProfile(); ApplyWeaponFireRow(ep,exact); return ep; }
         var p=new WProfile();
         if(n.Contains("gauntlet")||n.Contains("shambler_hand")||n.Contains("berserk")){ p.Kind="melee"; p.Interval=0.7f; return p; }
         if(n.Contains("rail")){

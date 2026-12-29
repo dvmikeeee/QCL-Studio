@@ -3,6 +3,18 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.8] - 2026-12-29
+
+### Added
+
+- Explicit per-weapon firing profile table for all 106 third-person weapons (exact model-name match instead of class-only substring rules).
+- Each weapon now has its own fire kind, cadence, muzzle energy colour, tracer/projectile size, spin/pulse, spread, pellet count and shell/pump behaviour.
+- Distinct fire types implemented for rails, lightning beams, plasma/hyperblaster/laser bolts, nails, orbs, rockets, BFG, tribolts, grenades, shotguns, machine guns, ice, water weapons, crossbow, ripper, napalm and melee gauntlets.
+
+### Changed
+
+- Version metadata updated to 1.0.8.
+
 ## [1.0.7] - 2026-12-29
 
 ### Fixed
