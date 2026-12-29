@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.5.0")]
-[assembly: AssemblyFileVersion("1.0.5.0")]
-[assembly: AssemblyInformationalVersion("1.0.5")]
+[assembly: AssemblyVersion("1.0.6.0")]
+[assembly: AssemblyFileVersion("1.0.6.0")]
+[assembly: AssemblyInformationalVersion("1.0.6")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -331,11 +331,11 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.5";
+    public const string AppVersion = "1.0.6";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
-    public const string AppOrigin = "https://github.com/dvmikeeee/ModelViewerNative";
+    public const string AppOrigin = "https://github.com/dvmikeeee/QCL-Studio";
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;

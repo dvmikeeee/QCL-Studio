@@ -3,6 +3,14 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.6] - 2026-12-29
+
+### Changed
+
+- GitHub repository renamed to **QCL-Studio** (`https://github.com/dvmikeeee/QCL-Studio`).
+- Updated original-project links in app About dialog, README, NOTICE, LICENSING and CHANGELOG.
+- Version metadata updated to 1.0.6.
+
 ## [1.0.5] - 2026-12-29
 
 ### Changed
@@ -41,7 +49,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Changed
 
 - Switched license from MIT to **PolyForm Noncommercial License 1.0.0** (non-commercial use only).
-- Added mandatory attribution notice (`NOTICE`): credit **mijkeeee** and link to the original repository https://github.com/dvmikeeee/ModelViewerNative on any use/copy/modification/fork/distribution.
+- Added mandatory attribution notice (`NOTICE`): credit **mijkeeee** and link to the original repository https://github.com/dvmikeeee/QCL-Studio on any use/copy/modification/fork/distribution.
 - Updated About dialog, license metadata and app version to 1.0.1.
 
 ## [1.0.0] - 2026-12-29
