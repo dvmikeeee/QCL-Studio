@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.8.0")]
-[assembly: AssemblyFileVersion("1.0.8.0")]
-[assembly: AssemblyInformationalVersion("1.0.8")]
+[assembly: AssemblyVersion("1.0.9.0")]
+[assembly: AssemblyFileVersion("1.0.9.0")]
+[assembly: AssemblyInformationalVersion("1.0.9")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -331,7 +331,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.8";
+    public const string AppVersion = "1.0.9";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -779,7 +779,7 @@ class ViewerForm : Form, IMessageFilter {
 
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
-        try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; ai--; } else if(args[ai]=="--reload"){ startupReload=true; ai--; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; ai++; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
+        try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
         if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
     }
     void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
@@ -3649,16 +3649,16 @@ void main(){
             "gauntlet_organic_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "gauntlet_qc2021_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "ice_gun_01_00|ice|wpn_nail_ice|0.3|5.2|0|0.13|0.5|0.55,0.9,1|0.22|280|0.16|9|0.18|1|0.07|0.02|0|9|0",
-            "lightning_gun_01_00|beam||0.082|0|0|0.1|1|0.45,0.75,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_02_00|beam||0.075|0|0|0.1|1|0.55,0.82,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_03_00|beam||0.092|0|0|0.1|1|1,0.75,0.35|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_04_00|beam||0.075|0|0|0.1|1|1,0.45,0.25|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_04_01|beam||0.075|0|0|0.1|1|1,0.62,0.28|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_04_02|beam||0.075|0|0|0.1|1|0.9,0.4,0.55|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_05_00|beam||0.075|0|0|0.1|1|0.95,0.8,0.45|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_gun_organic_01_00|beam||0.08|0|0|0.1|1|0.5,0.95,0.65|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_valentine_01_00|beam||0.07|0|0|0.1|1|1,0.5,0.8|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
-            "lightning_valentine_v2_01_00|beam||0.07|0|0|0.1|1|0.9,0.45,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_01_00|beam|beam:classic|0.082|0|0|0.1|1|0.45,0.75,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_02_00|beam|beam:ring|0.075|0|0|0.1|1|0.55,0.82,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_03_00|beam|beam:thunder|0.092|0|0|0.1|1|1,0.75,0.35|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_00|beam|beam:flame|0.075|0|0|0.1|1|1,0.45,0.25|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_01|beam|beam:flame2|0.075|0|0|0.1|1|1,0.62,0.28|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_04_02|beam|beam:flame3|0.075|0|0|0.1|1|0.9,0.4,0.55|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_05_00|beam|beam:archaic|0.075|0|0|0.1|1|0.95,0.8,0.45|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_gun_organic_01_00|beam|beam:organic|0.08|0|0|0.1|1|0.5,0.95,0.65|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_valentine_01_00|beam|beam:valentine|0.07|0|0|0.1|1|1,0.5,0.8|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "lightning_valentine_v2_01_00|beam|beam:valentine2|0.07|0|0|0.1|1|0.9,0.45,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
             "machine_gun_01_00|mg||0.075|5|0|0.12|0.6|1,0.85,0.5|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
             "machine_gun_02_00|mg||0.075|5|0|0.12|0.6|0.55,0.85,1|0.3|100|0|8|0.2|1|0.07|0.025|1|9|0",
             "machine_gun_03_00|mg||0.075|5|0|0.12|0.6|0.65,1,0.65|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
@@ -3680,46 +3680,46 @@ void main(){
             "organic_gun_01_00|nail|wpn_nail_organic|0.17|7.6|0|0.075|0.55|0.8,1,0.45|0.3|420|0.12|12|0.12|1|0.07|0.02|0|9|0",
             "phalanx_cannon_01_00|orb|wpn_nail_plasma|0.5|4.8|0|0.16|1.4|1,0.6,0.2|0.36|130|0.22|9|0.24|1|0.07|0.02|0|9|0",
             "q1_grenade_launcher_01_00|grenade|wpn_swarm_grenade|0.6|3.1|4.6|0.14|1.4|0.55,0.95,0.45|0.26|300|0.08|8|0.36|1|0.07|0.02|0|9|0",
-            "q1_railgun_01_00|rail||0.7|0|0|0.1|1|0.55,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "q1_railgun_01_00|rail|rail:q1|0.7|0|0|0.1|1|0.55,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "q2_bfg_01_00|bfg|wpn_rocket_q2bfg|0.8|3|0|0.23|2|0.3,0.95,0.45|0.55|120|0.2|10|0.34|1|0.07|0.02|0|9|0",
             "q2_blaster_01_00|plasma|wpn_nail_plasma|0.22|6.5|0|0.1|0.5|0.35,0.7,1|0.24|500|0.18|14|0.17|1|0.07|0.02|0|9|0",
             "q2_disruptor_01_00|orb|wpn_rocket_disruptor|0.55|5.4|0|0.16|1.5|0.45,0.9,1|0.32|160|0.22|9|0.25|1|0.07|0.02|0|9|0",
             "q2_gauntlet_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "q2_hyperblaster_01_00|plasma|wpn_nail_hyperbolt_q2|0.09|7.5|0|0.09|0.5|0.3,0.78,1|0.25|640|0.22|16|0.16|1|0.07|0.02|0|9|0",
             "q2_machine_gun_01_00|mg||0.075|5|0|0.12|0.6|0.9,0.8,0.6|0.3|100|0|8|0.2|1|0.07|0.02|1|9|0",
-            "q2_railgun_01_00|rail||0.62|0|0|0.1|1|0.35,0.75,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "q2_rocketlauncher|rocket|wpn_rocket|0.58|4.6|0|0.16|2.4|0.6,0.8,1|0.5|46|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q2_railgun_01_00|rail|rail:q2|0.62|0|0|0.1|1|0.35,0.75,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "q2_rocketlauncher|rocket|proc:rl_q2|0.58|4.6|0|0.16|2.4|0.6,0.8,1|0.5|46|0.04|7|0.28|1|0.07|0.02|0|9|0",
             "q2_shotgun_01_00|shotgun||0.45|5|0|0.18|2.8|0.85,0.7,0.45|0.3|100|0|8|0.2|1|0.07|0.2|1|12|1",
             "q3_bfg_01_00|bfg|wpn_rocket_q3bfg|0.8|3|0|0.23|2|0.35,1,0.35|0.55|120|0.2|10|0.34|1|0.07|0.02|0|9|0",
-            "q3_rl_detailed_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.6,0.3|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q3_rl_detailed_01_00|rocket|proc:rl_q3|0.55|4.6|0|0.16|2.4|1,0.6,0.3|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
             "q3_shotgun_detailed_01_00|shotgun||0.5|5|0|0.18|2.8|0.8,0.92,1|0.3|100|0|8|0.2|1|0.07|0.2|1|11|1",
-            "q3_team_rl_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|0.7,0.85,1|0.5|52|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "q3_team_rl_01_00|rocket|proc:rl_q3team|0.55|4.6|0|0.16|2.4|0.7,0.85,1|0.5|52|0.04|7|0.28|1|0.07|0.02|0|9|0",
             "q3_team_vulkan_01_00|mg||0.05|5|0|0.15|0.6|1,0.45,0.25|0.3|100|0|8|0.2|1|0.07|0.04|1|9|0",
             "q3_tribolt_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.85,0.55,1|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
             "q4_supper_shotgun_01_00|shotgun||0.55|5|0|0.18|2.8|0.75,0.85,1|0.3|100|0|8|0.2|1|0.07|0.2|1|14|1",
             "q4_tribolt_01_00|tribolt|wpn_lagbolt_pjl|0.65|3.4|4|0.12|1.5|0.6,0.9,1|0.24|430|0.1|12|0.32|3|0.07|0.02|0|9|0",
             "qlive_heavymachine_gun_01_00|mg||0.055|5|0|0.15|0.6|1,0.62,0.3|0.3|100|0|8|0.2|1|0.07|0.03|1|9|0",
-            "quake2_lightgun_01_00|beam||0.08|0|0|0.1|1|0.45,0.8,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
+            "quake2_lightgun_01_00|beam|beam:q2|0.08|0|0|0.1|1|0.45,0.8,1|0.3|100|0|8|0.09|1|0.07|0.02|0|9|0",
             "quake4_pistol_00|plasma|wpn_nail_laser_bolt|0.28|7|0|0.09|0.5|0.55,0.85,1|0.24|560|0.18|14|0.17|1|0.07|0.02|0|9|0",
-            "railgun_01_00|rail||0.62|0|0|0.1|1|0.35,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_02_00|rail||0.62|0|0|0.1|1|1,0.35,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_03_00_flowers|rail||0.62|0|0|0.1|1|1,0.55,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_03_00|rail||0.62|0|0|0.1|1|0.65,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_04_00|rail||0.6|0|0|0.1|1|0.95,0.85,0.45|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_05_00|rail||0.62|0|0|0.1|1|1,0.4,0.35|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_06_00|rail||0.58|0|0|0.1|1|0.7,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_organic_01_00|rail||0.65|0|0|0.1|1|0.4,1,0.55|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
-            "railgun_quake3_01_00|rail||0.65|0|0|0.1|1|0.45,1,0.7|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_01_00|rail|rail:r01|0.62|0|0|0.1|1|0.35,0.8,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_02_00|rail|rail:r02|0.62|0|0|0.1|1|1,0.35,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_03_00_flowers|rail|rail:r03f|0.62|0|0|0.1|1|1,0.55,0.85|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_03_00|rail|rail:r03|0.62|0|0|0.1|1|0.65,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_04_00|rail|rail:r04|0.6|0|0|0.1|1|0.95,0.85,0.45|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_05_00|rail|rail:r05|0.62|0|0|0.1|1|1,0.4,0.35|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_06_00|rail|rail:r06|0.58|0|0|0.1|1|0.7,0.45,1|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_organic_01_00|rail|rail:organic|0.65|0|0|0.1|1|0.4,1,0.55|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
+            "railgun_quake3_01_00|rail|rail:q3|0.65|0|0|0.1|1|0.45,1,0.7|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "ripper_01_00|ripper|wpn_nail_flechette|0.1|9|0|0.075|0.65|1,0.35,0.75|0.34|1000|0.12|8|0.16|1|0.07|0.02|0|9|0",
             "rl_iceballs_01_00|ice|wpn_rocket_ice|0.55|4.3|0|0.17|2|0.55,0.85,1|0.32|150|0.12|8|0.24|1|0.07|0.02|0|9|0",
-            "rocket_launcher_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.55,0.2|0.5|42|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_01_00|rocket|proc:rl_01|0.55|4.6|0|0.16|2.4|1,0.55,0.2|0.5|42|0.04|7|0.28|1|0.07|0.02|0|9|0",
             "rocket_launcher_02_00_hearts|rocket|wpn_rocket_heart|0.55|4.6|0|0.16|2.4|1,0.35,0.55|0.31|100|0.1|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_02_00|rocket|wpn_rocket|0.54|4.6|0|0.16|2.4|1,0.65,0.25|0.48|60|0.05|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_03_00|rocket|wpn_rocket|0.52|4.6|0|0.16|2.4|1,0.75,0.35|0.46|70|0.04|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_04_00|rocket|wpn_rocket|0.5|4.6|0|0.16|2.4|1,0.45,0.85|0.46|55|0.05|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_05_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|0.6,0.8,1|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_06_00|rocket|wpn_rocket|0.52|4.6|0|0.16|2.4|0.55,0.9,1|0.5|48|0.05|7|0.28|1|0.07|0.02|0|9|0",
-            "rocket_launcher_etqw_n72_01_00|rocket|wpn_rocket|0.55|4.6|0|0.16|2.4|1,0.72,0.3|0.46|48|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_02_00|rocket|proc:rl_02|0.54|4.6|0|0.16|2.4|1,0.65,0.25|0.48|60|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_03_00|rocket|proc:rl_03|0.52|4.6|0|0.16|2.4|1,0.75,0.35|0.46|70|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_04_00|rocket|proc:rl_04|0.5|4.6|0|0.16|2.4|1,0.45,0.85|0.46|55|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_05_00|rocket|proc:rl_05|0.55|4.6|0|0.16|2.4|0.6,0.8,1|0.48|50|0.04|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_06_00|rocket|proc:rl_06|0.52|4.6|0|0.16|2.4|0.55,0.9,1|0.5|48|0.05|7|0.28|1|0.07|0.02|0|9|0",
+            "rocket_launcher_etqw_n72_01_00|rocket|proc:rl_n72|0.55|4.6|0|0.16|2.4|1,0.72,0.3|0.46|48|0.04|7|0.28|1|0.07|0.02|0|9|0",
             "rocket_launcher_organic_01_00|rocket|wpn_rocket_organic|0.6|4.2|0|0.16|2.4|0.6,1,0.45|0.38|55|0.08|7|0.28|1|0.07|0.02|0|9|0",
             "shambler_hand_01_00|melee||0.7|5|0|0.1|1|1,0.8,0.4|0.3|100|0|8|0.2|1|0.07|0.02|0|9|0",
             "shotgun_01_00|shotgun||0.5|5|0|0.18|2.8|1,0.78,0.38|0.3|100|0|8|0.2|1|0.07|0.2|1|9|1",
@@ -3751,7 +3751,13 @@ void main(){
     static void EnsureWeaponFireTable(){
         if(weaponFireTable!=null) return;
         var d=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach(var line in WeaponFireTable){ var f=line.Split('|'); if(f!=null && f.Length>=20) d[f[0]]=f; }
+        foreach(var line in WeaponFireTable){
+            var f=line.Split('|'); if(f==null || f.Length<20) continue;
+            string key=f[0];
+            if(!key.StartsWith("wpn_",StringComparison.OrdinalIgnoreCase)) key="wpn_"+key;
+            if(!key.EndsWith("_tp",StringComparison.OrdinalIgnoreCase)) key=key+"_tp";
+            d[key]=f;
+        }
         weaponFireTable=d;
     }
     static void ApplyWeaponFireRow(WProfile p,string[] f){
@@ -3968,14 +3974,14 @@ void main(){
         if(k=="beam"){
             float dx=RandR(-0.05f,0.05f)*mr, dy=RandR(-0.05f,0.05f)*mr, dz=RandR(-0.05f,0.05f)*mr;
             float tx=mx+f[0]*mr*0.80f+dx, ty=my+f[1]*mr*0.80f+dy, tz=mz+f[2]*mr*0.80f+dz;
-            AddBeam(mx,my,mz,tx,ty,tz,"lightning",0.09f,mr*0.028f,p.R,p.G,p.B);
+            AddBeam(mx,my,mz,tx,ty,tz,"lightning|"+(p.Model??""),0.09f,mr*0.028f,p.R,p.G,p.B);
             AddFlash(tx,ty,tz,0.08f,mr*0.07f,p.R,p.G,p.B,"explosion");
             return;
         }
         if(k=="rail"){
             float tx=mx+f[0]*mr*1.0f, ty=my+f[1]*mr*1.0f, tz=mz+f[2]*mr*1.0f;
-            AddBeam(mx,my,mz,tx,ty,tz,"rail",0.30f,mr*0.045f,p.R,p.G,p.B);
-            AddBeam(mx,my,mz,tx,ty,tz,"railcore",0.24f,mr*0.016f,1f,1f,1f);
+            AddBeam(mx,my,mz,tx,ty,tz,"rail|"+(p.Model??""),0.30f,mr*0.045f,p.R,p.G,p.B);
+            AddBeam(mx,my,mz,tx,ty,tz,"railcore|"+(p.Model??""),0.24f,mr*0.016f,1f,1f,1f);
             AddFlash(tx,ty,tz,0.24f,mr*0.20f,p.R,p.G,p.B,"explosion");
             AddFlash(mx,my,mz,0.10f,mr*0.13f,p.R,p.G,p.B,"muzzle");
             return;
@@ -4235,6 +4241,217 @@ void main(){
             GL.glDisable(GL.TEXTURE_2D);
         }catch(Exception ex){ Log("PROJ DRAW ERR "+ex.Message); }
     }
+    void BeamBasis(WFxBeam bm,out float dx,out float dy,out float dz,out float p1x,out float p1y,out float p1z,out float p2x,out float p2y,out float p2z){
+        dx=bm.X2-bm.X1; dy=bm.Y2-bm.Y1; dz=bm.Z2-bm.Z1;
+        float tx=Math.Abs(dx)<0.8f?1f:0f, ty=Math.Abs(dx)<0.8f?0f:1f, tz=0f;
+        p1x=dy*tz-dz*ty; p1y=dz*tx-dx*tz; p1z=dx*ty-dy*tx;
+        float l1=(float)Math.Sqrt(p1x*p1x+p1y*p1y+p1z*p1z); if(l1<1e-6f) l1=1f; p1x/=l1;p1y/=l1;p1z/=l1;
+        p2x=dy*p1z-dz*p1y; p2y=dz*p1x-dx*p1z; p2z=dx*p1y-dy*p1x;
+        float l2=(float)Math.Sqrt(p2x*p2x+p2y*p2y+p2z*p2z); if(l2<1e-6f) l2=1f; p2x/=l2;p2y/=l2;p2z/=l2;
+    }
+    void DrawBeamStrip(WFxBeam bm,double now,float lineWidth,float alpha,float r,float g,float b,float jitter,float waveAmp,float waveFreq,float phase,float offP2,bool useJit,int segs){
+        float dx,dy,dz,p1x,p1y,p1z,p2x,p2y,p2z; BeamBasis(bm,out dx,out dy,out dz,out p1x,out p1y,out p1z,out p2x,out p2y,out p2z);
+        GL.glColor4f(r,g,b,alpha); GL.glLineWidth(lineWidth);
+        GL.glBegin(GL.LINE_STRIP);
+        for(int i=0;i<=segs;i++){
+            float tt=i/(float)segs; float taper=(float)Math.Sin(Math.PI*tt);
+            float j1,j2;
+            if(useJit){ j1=Jit(bm.Seed+phase,i,now)*bm.Width*jitter*taper; j2=Jit(bm.Seed+phase+17f,i,now)*bm.Width*jitter*0.72f*taper; }
+            else { j1=(float)Math.Sin(now*17.0+tt*waveFreq+phase)*bm.Width*waveAmp*taper; j2=(float)Math.Cos(now*14.0+tt*waveFreq*0.8f+phase)*bm.Width*waveAmp*0.8f*taper; }
+            j2+=offP2*bm.Width;
+            GL.glVertex3f(bm.X1+dx*tt+p1x*j1+p2x*j2, bm.Y1+dy*tt+p1y*j1+p2y*j2, bm.Z1+dz*tt+p1z*j1+p2z*j2);
+        }
+        GL.glEnd();
+    }
+    void DrawLightningStyled(WFxBeam bm,string style,double now,float a){
+        string st=(style??"").ToLowerInvariant();
+        if(st.Contains("q2")||st.Contains("archaic")){
+            float[] ws={bm.Width*22f,bm.Width*11f,bm.Width*3.2f}; float[] als={a*0.16f,a*0.42f,a};
+            for(int k=0;k<3;k++){
+                float cr=k==2?1f:bm.R, cg=k==2?1f:bm.G, cb=k==2?1f:bm.B;
+                DrawBeamStrip(bm,now,ws[k],als[k],cr,cg,cb,0.12f,0.35f+k*0.2f,16f+k*8f,bm.Seed*0.7f+k*1.3f,0f,false,20);
+            }
+            return;
+        }
+        if(st.Contains("flame2")||st.Contains("valentine2")){
+            float dx,dy,dz,p1x,p1y,p1z,p2x,p2y,p2z; BeamBasis(bm,out dx,out dy,out dz,out p1x,out p1y,out p1z,out p2x,out p2y,out p2z);
+            for(int s=0;s<2;s++){
+                GL.glColor4f(s==0?bm.R:1f,s==0?bm.G:1f,s==0?bm.B:1f,a*(s==0?0.85f:0.55f)); GL.glLineWidth(s==0?bm.Width*12f:bm.Width*4.5f);
+                GL.glBegin(GL.LINE_STRIP);
+                for(int i=0;i<=30;i++){ float tt=i/30f; float taper=(float)Math.Sin(Math.PI*tt); float ang=(float)(now*14.0+tt*22.0+s*Math.PI); float j1=(float)Math.Cos(ang)*bm.Width*3.2f*taper; float j2=(float)Math.Sin(ang)*bm.Width*3.2f*taper; GL.glVertex3f(bm.X1+dx*tt+p1x*j1+p2x*j2,bm.Y1+dy*tt+p1y*j1+p2y*j2,bm.Z1+dz*tt+p1z*j1+p2z*j2); }
+                GL.glEnd();
+            }
+            return;
+        }
+        if(st.Contains("organic")||st.Contains("valentine")){
+            DrawBeamStrip(bm,now,bm.Width*9f,a*0.42f,bm.R,bm.G,bm.B,0f,2.6f,22f,0.0f,0.9f,false,26);
+            DrawBeamStrip(bm,now,bm.Width*6f,a*0.55f,bm.R,bm.G,bm.B,0f,2.2f,22f,2.4f,-0.9f,false,26);
+            DrawBeamStrip(bm,now,bm.Width*2.4f,a,1f,1f,1f,0f,1.6f,18f,1.0f,0f,false,26);
+            return;
+        }
+        if(st.Contains("flame3")){
+            float dx,dy,dz,p1x,p1y,p1z,p2x,p2y,p2z; BeamBasis(bm,out dx,out dy,out dz,out p1x,out p1y,out p1z,out p2x,out p2y,out p2z);
+            GL.glColor4f(bm.R,bm.G,bm.B,a); GL.glLineWidth(bm.Width*8f);
+            for(int k=0;k<10;k++){
+                float t0=k/10f+0.015f, t1=(k+0.62f)/10f;
+                GL.glBegin(GL.LINES);
+                GL.glVertex3f(bm.X1+dx*t0,bm.Y1+dy*t0,bm.Z1+dz*t0); GL.glVertex3f(bm.X1+dx*t1,bm.Y1+dy*t1,bm.Z1+dz*t1);
+                GL.glEnd();
+            }
+            GL.glColor4f(1f,1f,1f,a*0.85f); GL.glLineWidth(bm.Width*2.2f);
+            GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd();
+            return;
+        }
+        if(st.Contains("ring")){
+            DrawBeamStrip(bm,now,bm.Width*15f,a*0.22f,bm.R,bm.G,bm.B,2.2f,0f,0f,bm.Seed,0f,true,16);
+            DrawBeamStrip(bm,now,bm.Width*4.2f,a*0.9f,bm.R,bm.G,bm.B,2.2f,0f,0f,bm.Seed,-2.8f,true,16);
+            DrawBeamStrip(bm,now,bm.Width*4.2f,a*0.9f,bm.R,bm.G,bm.B,2.2f,0f,0f,bm.Seed+3.1f,2.8f,true,16);
+            DrawBeamStrip(bm,now,bm.Width*1.4f,a,1f,1f,1f,1.2f,0f,0f,bm.Seed+5f,0f,true,16);
+            return;
+        }
+        if(st.Contains("thunder")){
+            DrawBeamStrip(bm,now,bm.Width*4.5f,a*0.85f,bm.R,bm.G,bm.B,3.2f,0f,0f,bm.Seed,0f,true,14);
+            DrawBeamStrip(bm,now,bm.Width*1.4f,a,1f,1f,1f,2.2f,0f,0f,bm.Seed+2f,0f,true,14);
+            float dx,dy,dz,p1x,p1y,p1z,p2x,p2y,p2z; BeamBasis(bm,out dx,out dy,out dz,out p1x,out p1y,out p1z,out p2x,out p2y,out p2z);
+            GL.glLineWidth(bm.Width*2.2f);
+            for(int br=0;br<4;br++){
+                float t0=0.16f+br*0.17f; float side=(br%2==0?1f:-1f)*bm.Width*9f;
+                GL.glColor4f(bm.R,bm.G,bm.B,a*0.7f);
+                GL.glBegin(GL.LINE_STRIP);
+                GL.glVertex3f(bm.X1+dx*t0,bm.Y1+dy*t0,bm.Z1+dz*t0);
+                float t1=t0+0.07f, t2=t0+0.12f;
+                GL.glVertex3f(bm.X1+dx*t1+p2x*side*0.5f+p1x*bm.Width*2f,bm.Y1+dy*t1+p2y*side*0.5f+p1y*bm.Width*2f,bm.Z1+dz*t1+p2z*side*0.5f+p1z*bm.Width*2f);
+                GL.glVertex3f(bm.X1+dx*t2+p2x*side,bm.Y1+dy*t2+p2y*side,bm.Z1+dz*t2+p2z*side);
+                GL.glEnd();
+            }
+            return;
+        }
+        if(st.Contains("flame")){
+            DrawBeamStrip(bm,now,bm.Width*20f,a*0.22f,bm.R,bm.G,bm.B,0f,2.2f,20f,0f,0f,false,20);
+            DrawBeamStrip(bm,now,bm.Width*7.5f,a*0.65f,bm.R,bm.G,bm.B,0f,1.6f,20f,1.4f,0f,false,20);
+            DrawBeamStrip(bm,now,bm.Width*2.6f,a,1f,0.95f,0.8f,0f,1.0f,16f,2.0f,0f,false,20);
+            return;
+        }
+        DrawBeamStrip(bm,now,bm.Width*7f,a*0.38f,bm.R,bm.G,bm.B,2.6f,0f,0f,bm.Seed,0f,true,14);
+        DrawBeamStrip(bm,now,bm.Width*1.6f,a,1f,1f,1f,1.4f,0f,0f,bm.Seed+3f,0f,true,14);
+    }
+    void DrawRailStyled(WFxBeam bm,string style,bool core,double now,float a){
+        string st=(style??"").ToLowerInvariant();
+        float dx,dy,dz,p1x,p1y,p1z,p2x,p2y,p2z; BeamBasis(bm,out dx,out dy,out dz,out p1x,out p1y,out p1z,out p2x,out p2y,out p2z);
+        if(core){
+            GL.glColor4f(1f,1f,1f,a); GL.glLineWidth(st.Contains("r04")||st.Contains("q2")?4.2f:2.5f);
+            GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd(); return;
+        }
+        if(st.Contains("q3")||st.Contains("r02")||st.Contains("r04")){
+            for(int s=0;s<2;s++){
+                GL.glColor4f(bm.R,bm.G,bm.B,a*(s==0?0.75f:0.45f)); GL.glLineWidth(s==0?bm.Width*15f:bm.Width*6f);
+                GL.glBegin(GL.LINE_STRIP);
+                for(int i=0;i<=28;i++){ float tt=i/28f; float taper=(float)Math.Sin(Math.PI*tt); float ang=(float)(tt*30.0+s*Math.PI+now*3.0); float j1=(float)Math.Cos(ang)*bm.Width*2.4f*taper; float j2=(float)Math.Sin(ang)*bm.Width*2.4f*taper; GL.glVertex3f(bm.X1+dx*tt+p1x*j1+p2x*j2,bm.Y1+dy*tt+p1y*j1+p2y*j2,bm.Z1+dz*tt+p1z*j1+p2z*j2); }
+                GL.glEnd();
+            }
+            return;
+        }
+        if(st.Contains("r05")){
+            GL.glColor4f(bm.R,bm.G,bm.B,a*0.75f); GL.glLineWidth(bm.Width*8f);
+            for(int off=-1;off<=1;off++){ GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1+p2x*bm.Width*4f*off,bm.Y1+p2y*bm.Width*4f*off,bm.Z1+p2z*bm.Width*4f*off); GL.glVertex3f(bm.X2+p2x*bm.Width*4f*off,bm.Y2+p2y*bm.Width*4f*off,bm.Z2+p2z*bm.Width*4f*off); GL.glEnd(); }
+            return;
+        }
+        if(st.Contains("r06")){
+            GL.glColor4f(bm.R,bm.G,bm.B,a*0.85f); GL.glLineWidth(bm.Width*10f);
+            for(int k=0;k<12;k++){ float t0=k/12f+0.01f, t1=(k+0.58f)/12f; GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1+dx*t0,bm.Y1+dy*t0,bm.Z1+dz*t0); GL.glVertex3f(bm.X1+dx*t1,bm.Y1+dy*t1,bm.Z1+dz*t1); GL.glEnd(); }
+            return;
+        }
+        if(st.Contains("organic")){
+            DrawBeamStrip(bm,now,bm.Width*10f,a*0.5f,bm.R,bm.G,bm.B,0f,2.4f,16f,0f,0f,false,26);
+            DrawBeamStrip(bm,now,bm.Width*5f,a*0.75f,bm.R,bm.G,bm.B,0f,2.0f,16f,2.2f,0f,false,26);
+            return;
+        }
+        GL.glColor4f(bm.R,bm.G,bm.B,a*0.78f); GL.glLineWidth(st.Contains("q2")||st.Contains("r04")?13f:7f);
+        GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd();
+        if(st.Contains("r03")||st.Contains("q1")||st.Contains("r01")){
+            GL.glColor4f(1f,1f,1f,a*0.8f); GL.glLineWidth(1.6f);
+            for(int k=1;k<=7;k++){ float tt=k/8f; float cxx=bm.X1+dx*tt, cyy=bm.Y1+dy*tt, czz=bm.Z1+dz*tt; float r=bm.Width*(st.Contains("q1")?2.8f:4.0f); GL.glBegin(GL.LINES); GL.glVertex3f(cxx+p1x*r,cyy+p1y*r,czz+p1z*r); GL.glVertex3f(cxx-p1x*r,cyy-p1y*r,czz-p1z*r); GL.glEnd(); }
+        }
+    }
+    void DrawProcCyl(float x0,float x1,float r0,float r1,float cr,float cg,float cb,int sides){
+        GL.glColor4f(cr,cg,cb,1f);
+        GL.glBegin(GL.QUADS);
+        for(int i=0;i<sides;i++){
+            float a0=(float)(i*2*Math.PI/sides), a1=(float)((i+1)*2*Math.PI/sides);
+            float c0=(float)Math.Cos(a0), s0=(float)Math.Sin(a0), c1=(float)Math.Cos(a1), s1=(float)Math.Sin(a1);
+            GL.glVertex3f(x0,r0*c0,r0*s0); GL.glVertex3f(x1,r1*c0,r1*s0); GL.glVertex3f(x1,r1*c1,r1*s1); GL.glVertex3f(x0,r0*c1,r0*s1);
+        }
+        GL.glEnd();
+    }
+    void DrawProcCone(float xBase,float xTip,float r,float cr,float cg,float cb,int sides){
+        GL.glColor4f(cr,cg,cb,1f);
+        GL.glBegin(GL.TRIANGLES);
+        for(int i=0;i<sides;i++){
+            float a0=(float)(i*2*Math.PI/sides), a1=(float)((i+1)*2*Math.PI/sides);
+            GL.glVertex3f(xBase,(float)Math.Cos(a0)*r,(float)Math.Sin(a0)*r);
+            GL.glVertex3f(xTip,0f,0f);
+            GL.glVertex3f(xBase,(float)Math.Cos(a1)*r,(float)Math.Sin(a1)*r);
+        }
+        GL.glEnd();
+    }
+    void DrawProcRocket(WFxProj pr,string style){
+        float fx=pr.VX, fy=pr.VY, fz=pr.VZ; float fl=(float)Math.Sqrt(fx*fx+fy*fy+fz*fz); if(fl<1e-5f){ var ff=FwdVec(); fx=ff[0];fy=ff[1];fz=ff[2]; fl=1f; } fx/=fl; fy/=fl; fz/=fl;
+        float rx=fy*0.0f-fz*0.0f, ry=0f, rz=0f; // build right/up from world up Y or Z
+        float ux0=0f, uy0=1f, uz0=0f;
+        rx=fy*uz0-fz*uy0; ry=fz*ux0-fx*uz0; rz=fx*uy0-fy*ux0; float rl=(float)Math.Sqrt(rx*rx+ry*ry+rz*rz);
+        if(rl<1e-4f){ rx=1f; ry=0f; rz=0f; rl=1f; } rx/=rl; ry/=rl; rz/=rl;
+        float ux=fy*rz-fz*ry, uy=fz*rx-fx*rz, uz=fx*ry-fy*rx; float ul=(float)Math.Sqrt(ux*ux+uy*uy+uz*uz); if(ul<1e-4f) ul=1f; ux/=ul; uy/=ul; uz/=ul;
+        float sc=modelR*pr.ModelScale*1.15f;
+        GL.glPushMatrix();
+        GL.glTranslatef(pr.X,pr.Y,pr.Z);
+        GL.glMultMatrixf(new float[]{fx,fy,fz,0f, rx,ry,rz,0f, ux,uy,uz,0f, 0f,0f,0f,1f});
+        GL.glScalef(sc,sc,sc);
+        GL.glRotatef(pr.Spin*pr.Age*57.2958f,1f,0f,0f);
+        float br=0.17f,bg=0.17f,bb=0.18f, nr=0.6f,ng=0.62f,nb=0.66f, ar=0.8f,ag=0.25f,ab=0.15f;
+        float bodyR=0.17f, noseStart=0.24f, tailX=-0.48f, tipX=0.58f; int fins=4; float finLen=0.30f, finOut=0.20f; int boosters=0; int bands=2; bool ring=false;
+        switch((style??"").ToLowerInvariant()){
+            case "rl_01": br=0.42f;bg=0.46f;bb=0.34f; nr=0.72f;ng=0.72f;nb=0.65f; ar=0.65f;ag=0.85f;ab=0.35f; fins=4; bodyR=0.17f; noseStart=0.26f; break;
+            case "rl_02": br=0.72f;bg=0.16f;bb=0.14f; nr=0.88f;ng=0.86f;nb=0.8f; ar=0.95f;ag=0.85f;ab=0.5f; fins=4; bodyR=0.18f; noseStart=0.28f; bands=3; break;
+            case "rl_03": br=0.62f;bg=0.62f;bb=0.66f; nr=0.76f;ng=0.78f;nb=0.82f; ar=0.92f;ag=0.55f;ab=0.2f; fins=3; bodyR=0.19f; noseStart=0.22f; ring=true; bands=1; break;
+            case "rl_04": br=0.78f;bg=0.18f;bb=0.55f; nr=0.95f;ng=0.55f;nb=0.85f; ar=0.95f;ag=0.9f;ab=0.55f; fins=4; bodyR=0.15f; noseStart=0.30f; boosters=2; break;
+            case "rl_05": br=0.3f;bg=0.48f;bb=0.78f; nr=0.82f;ng=0.9f;nb=1f; ar=0.55f;ag=0.8f;ab=1f; fins=4; bodyR=0.15f; noseStart=0.34f; tipX=0.66f; finLen=0.38f; break;
+            case "rl_06": br=0.18f;bg=0.58f;bb=0.72f; nr=0.75f;ng=0.95f;nb=1f; ar=0.3f;ag=0.9f;ab=1f; fins=4; bodyR=0.2f; noseStart=0.22f; boosters=2; break;
+            case "rl_n72": br=0.55f;bg=0.42f;bb=0.18f; nr=1f;ng=0.72f;nb=0.25f; ar=0.95f;ag=0.65f;ab=0.15f; fins=6; bodyR=0.22f; noseStart=0.24f; bands=4; break;
+            case "rl_q2": br=0.25f;bg=0.36f;bb=0.62f; nr=0.55f;ng=0.8f;nb=1f; ar=0.35f;ag=0.75f;ab=1f; fins=4; bodyR=0.16f; noseStart=0.28f; bands=2; break;
+            case "rl_q3": br=0.25f;bg=0.25f;bb=0.26f; nr=0.8f;ng=0.45f;nb=0.15f; ar=1f;ag=0.55f;ab=0.18f; fins=4; bodyR=0.18f; noseStart=0.24f; bands=3; ring=true; break;
+            case "rl_q3team": br=0.62f;bg=0.15f;bb=0.12f; nr=0.9f;ng=0.85f;nb=0.8f; ar=0.9f;ag=0.75f;ab=0.4f; fins=4; bodyR=0.14f; noseStart=0.28f; boosters=2; bands=2; break;
+            default: break;
+        }
+        // main body
+        DrawProcCyl(tailX,noseStart,bodyR,bodyR,br,bg,bb,10);
+        DrawProcCone(noseStart,tipX,bodyR,nr,ng,nb,10);
+        for(int k=0;k<bands;k++){
+            float bx=tailX+0.10f+k*((noseStart-tailX-0.14f)/Math.Max(1,bands));
+            DrawProcCyl(bx,bx+0.035f,bodyR*1.13f,bodyR*1.13f,ar,ag,ab,10);
+        }
+        if(ring) DrawProcCyl(noseStart-0.10f,noseStart-0.075f,bodyR*1.25f,bodyR*1.25f,ar,ag,ab,12);
+        if(boosters>0){
+            for(int s=-1;s<=1;s+=2){
+                GL.glPushMatrix(); GL.glTranslatef(0f,s*bodyR*1.45f,0f);
+                DrawProcCyl(tailX+0.04f,noseStart-0.02f,bodyR*0.55f,bodyR*0.55f,br*0.9f,bg*0.9f,bb*0.9f,8);
+                DrawProcCone(noseStart-0.02f,noseStart+0.18f,bodyR*0.55f,nr,ng,nb,8);
+                GL.glPopMatrix();
+            }
+        }
+        for(int f=0;f<fins;f++){
+            GL.glPushMatrix(); GL.glRotatef(f*360f/fins,1f,0f,0f);
+            GL.glColor4f(ar,ag,ab,1f);
+            GL.glBegin(GL.TRIANGLES);
+            GL.glVertex3f(tailX+0.04f,bodyR*0.8f,0f); GL.glVertex3f(tailX+finLen,bodyR*0.9f,0f); GL.glVertex3f(tailX-0.02f,bodyR+finOut,0f);
+            GL.glVertex3f(tailX+0.04f,-bodyR*0.8f,0f); GL.glVertex3f(tailX-0.02f,-(bodyR+finOut),0f); GL.glVertex3f(tailX+finLen,-bodyR*0.9f,0f);
+            GL.glEnd();
+            GL.glPopMatrix();
+        }
+        GL.glPopMatrix();
+        float ex=pr.X-fx*sc*0.55f, ey=pr.Y-fy*sc*0.55f, ez=pr.Z-fz*sc*0.55f;
+        DrawFxCross(ex,ey,ez,pr.Size*1.75f,pr.R,pr.G,pr.B,0.45f);
+        DrawFxCross(ex-fx*sc*0.12f,ey-fy*sc*0.12f,ez-fz*sc*0.12f,pr.Size*1.05f,1f,0.82f,0.42f,0.45f);
+    }
     void DrawWeaponFx(){
         if(model==null || (wProjs.Count==0 && wBeams.Count==0 && wFlashes.Count==0 && wShells.Count==0)) return;
         double now=NowSeconds();
@@ -4256,7 +4473,8 @@ void main(){
         foreach(var bm in wBeams){
             float k=Math.Min(1f,bm.Age/Math.Max(0.001f,bm.Life));
             float a=(float)Math.Pow(1.0-k,1.4);
-            if(bm.Kind=="lightning"){
+            if(bm.Kind=="lightning" || bm.Kind.StartsWith("lightning|")){
+                if(bm.Kind.StartsWith("lightning|")){ DrawLightningStyled(bm,bm.Kind.Substring(10),now,a); continue; }
                 float dx=bm.X2-bm.X1, dy=bm.Y2-bm.Y1, dz=bm.Z2-bm.Z1;
                 float tx=Math.Abs(dx)<0.8f?1f:0f, ty=Math.Abs(dx)<0.8f?0f:1f, tz=0f;
                 float p1x=dy*tz-dz*ty, p1y=dz*tx-dx*tz, p1z=dx*ty-dy*tx;
@@ -4278,7 +4496,10 @@ void main(){
                     }
                     GL.glEnd();
                 }
-            } else if(bm.Kind=="rail" || bm.Kind=="railcore"){
+            } else if(bm.Kind=="rail" || bm.Kind=="railcore" || bm.Kind.StartsWith("rail|") || bm.Kind.StartsWith("railcore|")){
+                bool isCore=bm.Kind.StartsWith("railcore");
+                int bar=bm.Kind.IndexOf('|');
+                if(bar>=0){ DrawRailStyled(bm,bm.Kind.Substring(bar+1),isCore,now,a); continue; }
                 GL.glColor4f(bm.R,bm.G,bm.B,bm.Kind=="rail"?a*0.75f:a);
                 GL.glLineWidth(bm.Kind=="rail"?7f:2.5f);
                 GL.glBegin(GL.LINES); GL.glVertex3f(bm.X1,bm.Y1,bm.Z1); GL.glVertex3f(bm.X2,bm.Y2,bm.Z2); GL.glEnd();
@@ -4299,7 +4520,11 @@ void main(){
         }
         foreach(var pr in wProjs){
             float s=pr.Size; bool hasModel=false;
-            if(!string.IsNullOrEmpty(pr.ModelName)){ var pinfo=GetProjectileModel(pr.ModelName); hasModel = pinfo!=null && pinfo.Parts.Count>0; }
+            if(pr.Kind=="rocket" && !string.IsNullOrEmpty(pr.ModelName) && pr.ModelName.StartsWith("proc:",StringComparison.OrdinalIgnoreCase)){
+                DrawProcRocket(pr,pr.ModelName.Substring(5));
+                continue;
+            }
+            if(!string.IsNullOrEmpty(pr.ModelName) && !pr.ModelName.StartsWith("proc:",StringComparison.OrdinalIgnoreCase)){ var pinfo=GetProjectileModel(pr.ModelName); hasModel = pinfo!=null && pinfo.Parts.Count>0; }
             if(pr.Kind=="nail"){
                 float vl0=(float)Math.Sqrt(pr.VX*pr.VX+pr.VY*pr.VY+pr.VZ*pr.VZ); if(vl0<1e-6f) vl0=1f;
                 float ddx0=pr.VX/vl0, ddy0=pr.VY/vl0, ddz0=pr.VZ/vl0;

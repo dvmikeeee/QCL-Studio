@@ -3,6 +3,19 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.9] - 2026-12-29
+
+### Added
+
+- Distinct projectile and beam models per weapon variant, not just per class:
+  - each rocket launcher variant has its own procedural rocket body/nose/accent colours, fin count, booster layout, bands/ring and glow;
+  - each lightning gun/shaft variant has its own bolt shape (classic, ring, thunder with branches, flame streams, segmented flame, archaic Q2 style, organic twin tendrils, valentine double helix);
+  - each railgun variant has its own beam profile (solid beam, helix, triple rail, segmented, organic, Q1/Q2/Q3 styles, cross ticks).
+
+### Changed
+
+- Version metadata updated to 1.0.9.
+
 ## [1.0.8] - 2026-12-29
 
 ### Added
