@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.7] - 2026-12-29
+
+### Fixed
+
+- Menu order: **Help** is now always the last top-level menu item (after File, View and Settings).
+- Version metadata updated to 1.0.7.
+
 ## [1.0.6] - 2026-12-29
 
 ### Changed

@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.6.0")]
-[assembly: AssemblyFileVersion("1.0.6.0")]
-[assembly: AssemblyInformationalVersion("1.0.6")]
+[assembly: AssemblyVersion("1.0.7.0")]
+[assembly: AssemblyFileVersion("1.0.7.0")]
+[assembly: AssemblyInformationalVersion("1.0.7")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -331,7 +331,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.6";
+    public const string AppVersion = "1.0.7";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -476,7 +476,7 @@ class ViewerForm : Form, IMessageFilter {
         descItem.Click += (s,e) => ShowAppInfo("desc");
         var about = new ToolStripMenuItem("About us...");
         about.Click += (s,e) => ShowAppInfo("about");
-        help.DropDownItems.Add(descItem); help.DropDownItems.Add(about); menu.Items.Add(help);
+        help.DropDownItems.Add(descItem); help.DropDownItems.Add(about);
         Controls.Add(menu); MainMenuStrip=menu;
         status=new StatusStrip(); statusLabel=new ToolStripStatusLabel("Ready"); status.Items.Add(statusLabel); Controls.Add(status);
         bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
@@ -775,6 +775,7 @@ class ViewerForm : Form, IMessageFilter {
         settings.DropDownItems.Add(miPanel);
         settings.DropDownItems.Add(miText);
         menu.Items.Add(settings);
+        menu.Items.Add(help); // Help is always the last top-level menu
 
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
