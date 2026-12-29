@@ -3,6 +3,17 @@
 All notable changes to ModelViewerNative are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.3] - 2026-12-29
+
+### Added
+
+- In-app **Help → Description...** dialog: full application description, feature overview, quick start and versioning policy.
+- In-app **Help → About us...** dialog: author, copyright, version, license/attribution terms, contribution and feedback info, legal notice, original repository link with "Open GitHub" and "Copy link" buttons.
+
+### Changed
+
+- Updated About menu structure, docs and version metadata to 1.0.3.
+
 ## [1.0.2] - 2026-12-29
 
 ### Changed

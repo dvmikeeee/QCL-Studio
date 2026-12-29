@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyInformationalVersion("1.0.3")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -329,7 +329,7 @@ class MiniJson {
 
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "ModelViewerNative";
-    public const string AppVersion = "1.0.2";
+    public const string AppVersion = "1.0.3";
     public const string AppAuthor = "promi";
     public const string AppCopyright = "Copyright (c) 2026 promi";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -399,6 +399,65 @@ class ViewerForm : Form, IMessageFilter {
     GL.CreateShaderFn fCreateShader; GL.ShaderSourceFn fShaderSource; GL.CompileShaderFn fCompileShader; GL.GetShaderivFn fGetShaderiv; GL.GetShaderInfoLogFn fGetShaderInfoLog;
     GL.CreateProgramFn fCreateProgram; GL.AttachShaderFn fAttachShader; GL.LinkProgramFn fLinkProgram; GL.GetProgramivFn fGetProgramiv; GL.GetProgramInfoLogFn fGetProgramInfoLog;
     GL.UseProgramFn fUseProgram; GL.GetUniformLocationFn fGetUniformLocation; GL.Uniform1iFn fUniform1i; GL.Uniform1fFn fUniform1f; GL.Uniform3fFn fUniform3f; GL.ActiveTextureFn fActiveTexture;
+    void ShowAppInfo(string section){
+        var dlg = new Form{Text=AppName + " v" + AppVersion, Width=700, Height=620, StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, BackColor=Color.FromArgb(24,28,34), ForeColor=Color.Gainsboro, Font=new Font("Segoe UI",9f)};
+        var title = new Label{Text=AppName + " v" + AppVersion, Font=new Font("Segoe UI",16f,FontStyle.Bold), ForeColor=Color.White, Left=20, Top=14, Width=640, Height=34};
+        var subtitle = new Label{Text="Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions assets", ForeColor=Color.FromArgb(170,200,220), Left=20, Top=48, Width=640, Height=22};
+        var tabs = new TabControl{Left=20, Top=78, Width=646, Height=450};
+        var descPage = new TabPage("Description"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        string description =
+            "DESCRIPTION\r\n" +
+            "ModelViewerNative is a lightweight native Windows (C# WinForms + OpenGL 2) application for viewing, inspecting and converting Quake Champions third-person weapons and champion models.\r\n\r\n" +
+            "FEATURES\r\n" +
+            " - Open and inspect .qcm1 and .md3 models natively (no WebView2/HTML).\r\n" +
+            " - 106 third-person weapons and all 17 champions (head/upper/lower parts).\r\n" +
+            " - Champion skins, vanity accessories, companions, hoverboard skins and hair (alpha cutout, wind sway).\r\n" +
+            " - Rig/skin animation playback, rest pose, idle/shoot/reload weapon animation.\r\n" +
+            " - Correct assembly: LOD0 selection, authored block-bound placement, animation bind matrices, winding.\r\n" +
+            " - Smooth crease-aware normals, normal/specular/emissive maps, studio lighting.\r\n" +
+            " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
+            " - Accurate fire origins from QL tag_flash/tag_weapon (MD3) and normalized QL offsets (QCM1).\r\n" +
+            " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
+            " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX).\r\n" +
+            " - CLI audit mode (--audit, --shots, --auditout) for automated checks and screenshots.\r\n\r\n" +
+            "QUICK START\r\n" +
+            " Open File -> Open MD3/QCM1... or File -> Open folder..., pick a model, then orbit with left mouse drag, pan with middle drag/Shift, zoom with wheel. F12 saves an annotated screenshot. Batch conversion is in Tools -> Batch convert -> QL MD3...\r\n\r\n" +
+            "VERSIONING\r\n" +
+            " Semantic Versioning: MAJOR for breaking changes, MINOR for new features, PATCH for fixes. Each release updates VERSION, CHANGELOG.md and assembly metadata.";
+        var descBox = new TextBox{Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, WordWrap=true, Dock=DockStyle.Fill, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.None, Font=new Font("Consolas",9f), Text=description};
+        descPage.Controls.Add(descBox);
+        var aboutPage = new TabPage("About us"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        string aboutText =
+            "ABOUT US\r\n" +
+            "ModelViewerNative is an independent, unofficial fan-made project created and maintained by promi.\r\n\r\n" +
+            "Author: promi\r\n" +
+            "Copyright: " + AppCopyright + ". All rights reserved.\r\n" +
+            "Version: " + AppVersion + "\r\n" +
+            "License: " + AppLicense + "\r\n" +
+            "Original repository: " + AppOrigin + "\r\n\r\n" +
+            "LICENSE AND ATTRIBUTION\r\n" +
+            " Non-commercial use only. Modification, creation of your own non-commercial variants/forks, improvements, patches, pull requests, bug reports and feature suggestions are allowed.\r\n" +
+            " Any use, copy, modification, fork or distribution must retain LICENSE and NOTICE, credit the original author promi, and include a link to the original repository above.\r\n" +
+            " Commercial use is prohibited without prior written permission from the copyright holder.\r\n\r\n" +
+            "CONTRIBUTIONS AND FEEDBACK\r\n" +
+            " Improvement proposals, fixes and new feature ideas are welcome: open an issue or pull request in the original repository, or contact the author there.\r\n\r\n" +
+            "LEGAL NOTICE\r\n" +
+            " This is an unofficial fan tool and is not affiliated with, sponsored by or endorsed by id Software, Bethesda Softworks, ZeniMax Media or any game publisher. Quake Champions, Quake Live, Quake and all related names/assets are the property of their respective owners. No game assets are included in this application or repository; the viewer reads assets from the user's own local game installation.";
+        var aboutBox = new TextBox{Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, WordWrap=true, Left=0, Top=0, Width=638, Height=365, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.None, Font=new Font("Consolas",9f), Text=aboutText};
+        var link = new LinkLabel{Text=AppOrigin, Left=4, Top=376, Width=620, Height=22, LinkColor=Color.FromArgb(120,190,255), ActiveLinkColor=Color.White, LinkBehavior=LinkBehavior.HoverUnderline};
+        link.LinkClicked += (s,e) => { try { Process.Start(new ProcessStartInfo(AppOrigin){UseShellExecute=true}); } catch {} };
+        aboutPage.Controls.Add(aboutBox); aboutPage.Controls.Add(link);
+        tabs.TabPages.Add(descPage); tabs.TabPages.Add(aboutPage);
+        if(section=="about") tabs.SelectedIndex=1;
+        var btnGit = new Button{Text="Open GitHub", Left=20, Top=538, Width=130, Height=30, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro};
+        btnGit.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppOrigin){UseShellExecute=true}); } catch {} };
+        var btnCopy = new Button{Text="Copy link", Left=160, Top=538, Width=100, Height=30, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro};
+        btnCopy.Click += (s,e) => { try { Clipboard.SetText(AppOrigin); SetStatus("Copied: " + AppOrigin); } catch {} };
+        var btnClose = new Button{Text="Close", Left=556, Top=538, Width=110, Height=30, DialogResult=DialogResult.OK, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro};
+        dlg.Controls.AddRange(new Control[]{title, subtitle, tabs, btnGit, btnCopy, btnClose});
+        dlg.AcceptButton=btnClose; dlg.CancelButton=btnClose;
+        dlg.ShowDialog(this);
+    }
     public ViewerForm(string[] args){
         Text = AppName + " v" + AppVersion + " - Native Model Viewer"; Width=1500; Height=900; StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(30,34,40); ForeColor=Color.Gainsboro; Font=new Font("Segoe UI",9f);
         exeDir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
@@ -411,21 +470,11 @@ class ViewerForm : Form, IMessageFilter {
         var quit = new ToolStripMenuItem("Exit"); quit.Click+=(s,e)=>Close();
         file.DropDownItems.Add(open); file.DropDownItems.Add(openFolder); file.DropDownItems.Add(shot); file.DropDownItems.Add(quit); menu.Items.Add(file);
         var help = new ToolStripMenuItem("Help");
-        var about = new ToolStripMenuItem("About " + AppName + "...");
-        about.Click += (s,e) => {
-            MessageBox.Show(
-                AppName + " v" + AppVersion + "\n\n" +
-                "Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets.\n" +
-                "Viewer: QCM1/MD3, third-person weapons, champions, skins, accessories, companions, hair, FX layers, screenshots, batch QL MD3 conversion.\n\n" +
-                AppCopyright + ". All rights reserved.\n" +
-                "License: " + AppLicense + "\n" +
-                "Original project: " + AppOrigin + "\n\n" +
-                "Non-commercial use only. Modification, non-commercial forks/variants, improvements and pull requests/feature suggestions are allowed with attribution.\n" +
-                "Any copy, modification or fork must credit promi and link to the original repository above.\n\n" +
-                "Unofficial fan tool. Quake Champions and Quake Live are trademarks of their respective owners; game assets are not included.",
-                "About " + AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-        };
-        help.DropDownItems.Add(about); menu.Items.Add(help);
+        var descItem = new ToolStripMenuItem("Description...");
+        descItem.Click += (s,e) => ShowAppInfo("desc");
+        var about = new ToolStripMenuItem("About us...");
+        about.Click += (s,e) => ShowAppInfo("about");
+        help.DropDownItems.Add(descItem); help.DropDownItems.Add(about); menu.Items.Add(help);
         Controls.Add(menu); MainMenuStrip=menu;
         status=new StatusStrip(); statusLabel=new ToolStripStatusLabel("Ready"); status.Items.Add(statusLabel); Controls.Add(status);
         bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
