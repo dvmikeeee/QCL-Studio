@@ -1,7 +1,15 @@
 # Changelog
 
-All notable changes to ModelViewerNative are documented here.
+All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
+
+## [1.0.5] - 2026-12-29
+
+### Changed
+
+- Renamed application to **QCL Studio by mijkeeee** (window title, About dialogs, screenshot watermark, assembly metadata, README, NOTICE, LICENSING).
+- Executable filename remains `ModelViewerNative.exe` for compatibility with existing shortcuts/scripts.
+- Version metadata updated to 1.0.5.
 
 ## [1.0.4] - 2026-12-29
 

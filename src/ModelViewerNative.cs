@@ -1,4 +1,4 @@
-// ModelViewerNative - native QC/QL model viewer (no WebView2/HTML)
+// QCL Studio by mijkeeee - native Quake Champions / Quake Live model viewer
 using System;
 using System.IO;
 using System.Text;
@@ -11,17 +11,17 @@ using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("ModelViewerNative")]
-[assembly: AssemblyDescription("Native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets")]
+[assembly: AssemblyTitle("QCL Studio by mijkeeee")]
+[assembly: AssemblyDescription("QCL Studio - native OpenGL model viewer and Quake Live MD3 converter for Quake Champions weapon and champion assets")]
 [assembly: AssemblyCompany("mijkeeee")]
-[assembly: AssemblyProduct("ModelViewerNative by mijkeeee")]
+[assembly: AssemblyProduct("QCL Studio by mijkeeee")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 mijkeeee. All rights reserved.")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.4.0")]
-[assembly: AssemblyFileVersion("1.0.4.0")]
-[assembly: AssemblyInformationalVersion("1.0.4")]
+[assembly: AssemblyVersion("1.0.5.0")]
+[assembly: AssemblyFileVersion("1.0.5.0")]
+[assembly: AssemblyInformationalVersion("1.0.5")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -328,10 +328,10 @@ class MiniJson {
 }
 
 class ViewerForm : Form, IMessageFilter {
-    public const string AppName = "ModelViewerNative";
+    public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.4";
+    public const string AppVersion = "1.0.5";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -409,7 +409,7 @@ class ViewerForm : Form, IMessageFilter {
         var descPage = new TabPage("Description"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
         string description =
             "DESCRIPTION\r\n" +
-            "ModelViewerNative is a lightweight native Windows (C# WinForms + OpenGL 2) application for viewing, inspecting and converting Quake Champions third-person weapons and champion models.\r\n\r\n" +
+            "QCL Studio is a lightweight native Windows (C# WinForms + OpenGL 2) application for viewing, inspecting and converting Quake Champions third-person weapons and champion models.\r\n\r\n" +
             "FEATURES\r\n" +
             " - Open and inspect .qcm1 and .md3 models natively (no WebView2/HTML).\r\n" +
             " - 106 third-person weapons and all 17 champions (head/upper/lower parts).\r\n" +
@@ -431,7 +431,7 @@ class ViewerForm : Form, IMessageFilter {
         var aboutPage = new TabPage("About us"){BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
         string aboutText =
             "ABOUT US\r\n" +
-            "ModelViewerNative by mijkeeee is an independent, unofficial fan-made project created and maintained by mijkeeee.\r\n\r\n" +
+            "QCL Studio by mijkeeee is an independent, unofficial fan-made project created and maintained by mijkeeee.\r\n\r\n" +
             "Author: mijkeeee\r\n" +
             "Copyright: " + AppCopyright + ". All rights reserved.\r\n" +
             "Version: " + AppVersion + "\r\n" +
@@ -3393,7 +3393,7 @@ void main(){
                         for(int i=0;i<lines.Count;i++) g.DrawString(lines[i],fS,bTxt,bx+12f,by+6f+i*rowH);
                     }
                     // small footer brand
-                    g.DrawString("ModelViewerNative",fS,bSub,w-g.MeasureString("ModelViewerNative",fS).Width-10f,8f);
+                    g.DrawString("QCL Studio by mijkeeee",fS,bSub,w-g.MeasureString("QCL Studio by mijkeeee",fS).Width-10f,8f);
                 }
             }
         }catch(Exception ex){ Log("SHOT ANNOT ERR "+ex.Message); }

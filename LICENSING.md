@@ -2,7 +2,7 @@
 
 ## Current license: PolyForm Noncommercial 1.0.0
 
-ModelViewerNative is licensed under the **PolyForm Noncommercial License 1.0.0** (see `LICENSE`).
+QCL Studio by mijkeeee is licensed under the **PolyForm Noncommercial License 1.0.0** (see `LICENSE`).
 
 - **Allowed:** personal, educational, hobby, modding and other non-commercial use; modification; creating and sharing your own non-commercial variants/forks; submitting improvements, patches, pull requests, bug reports and feature proposals.
 - **Encouraged:** improving the project and proposing further development — contributions and suggestions are welcome under the same non-commercial terms and attribution.
