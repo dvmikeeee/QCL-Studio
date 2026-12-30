@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.4.1] - 2026-12-30
+
+### Fixed
+
+- Champion faces/body parts that use the texture alpha channel as a mask (for example Engineer/Eisen `ch_engineer_01_head`, where alpha is 0 on the face) rendered black with colored speckles. `LoadTexture` used GDI+ `Graphics.DrawImage` for conversion, which premultiplied alpha and zeroed RGB wherever alpha was 0; now textures are cloned directly to 32bpp ARGB preserving straight RGB and alpha bytes (same approach as `LoadTextureOpaque`). Fixes dark/glitched faces on affected champions and any other texture with non-opaque alpha used as an opacity/customization mask.
+- Version metadata updated to 1.4.1.
+
 ## [1.4.0] - 2026-12-30
 
 ### Added

@@ -20,9 +20,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
-[assembly: AssemblyInformationalVersion("1.4.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyInformationalVersion("1.4.1")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -485,7 +485,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.4.0";
+    public const string AppVersion = "1.4.1";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -3998,7 +3998,10 @@ class ViewerForm : Form, IMessageFilter {
                 uint idt=UploadRgbaTopDown(trgba,tw,th,false); texCache[cacheKey]=idt; texIdPath[idt]=path; Log("TEX(tga) "+path+" -> "+idt); return idt;
             }
         }
-        using(var bmp0=new Bitmap(path)){ using(var bmp=new Bitmap(bmp0.Width,bmp0.Height,PixelFormat.Format32bppArgb)){ using(var g=Graphics.FromImage(bmp)) g.DrawImage(bmp0,0,0,bmp0.Width,bmp0.Height); var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
+        // Do NOT use Graphics.DrawImage for conversion: GDI+ premultiplies alpha and zeroes RGB wherever alpha==0.
+        // Some QC textures store masks/opacity in alpha (e.g. ch_engineer_01_head has alpha=0 on the face), so
+        // DrawImage turned those faces black/speckled. Clone to 32bppArgb preserves straight RGB and alpha bytes.
+        using(var bmp0=new Bitmap(path)) using(var bmp=bmp0.Clone(new Rectangle(0,0,bmp0.Width,bmp0.Height), PixelFormat.Format32bppArgb)){ var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
         // BGRA->RGBA and flip vertically for OpenGL
         int w=bmp.Width, h=bmp.Height, row=w*4;
         var flipped=new byte[bytes.Length];
@@ -4006,7 +4009,7 @@ class ViewerForm : Form, IMessageFilter {
             int src=(h-1-y)*row; int dst=y*row;
             for(int x=0;x<w;x++){ int si=src+x*4; int di=dst+x*4; flipped[di]=bytes[si+2]; flipped[di+1]=bytes[si+1]; flipped[di+2]=bytes[si]; flipped[di+3]=bytes[si+3]; }
         }
-        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); uint id=ids[0]; GL.glBindTexture(GL.TEXTURE_2D,id); GL.glTexParameteri(GL.TEXTURE_2D,GL.GENERATE_MIPMAP,1); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR_MIPMAP_LINEAR); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR); GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,w,h,0,GL.RGBA,GL.UNSIGNED_BYTE,flipped); texCache[cacheKey]=id; texIdPath[id]=path; Log("TEX "+path+" -> "+id); return id; } } }catch(Exception ex){ Log("TEX ERR "+path+" "+ex.Message); return 0; } }
+        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); uint id=ids[0]; GL.glBindTexture(GL.TEXTURE_2D,id); GL.glTexParameteri(GL.TEXTURE_2D,GL.GENERATE_MIPMAP,1); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR_MIPMAP_LINEAR); GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR); GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,w,h,0,GL.RGBA,GL.UNSIGNED_BYTE,flipped); texCache[cacheKey]=id; texIdPath[id]=path; Log("TEX "+path+" -> "+id); return id; } }catch(Exception ex){ Log("TEX ERR "+path+" "+ex.Message); return 0; } }
     const string LitVertexShader = @"#version 120
 uniform float uTime;
 uniform float uIsHair;
