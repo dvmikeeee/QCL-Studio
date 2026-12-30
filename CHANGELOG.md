@@ -3,6 +3,22 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- Rigged and skinned original QC companions: Strogg & Peeker Recon Drone (`cc_drone`, `cc_drone_angelic`, `cc_drone_lore`) with 34/18/23-bone Morpheme rigs and loops (`IDLE`, `FWD/BWD/LEFT/RIGHT`, `START_*`, `STOP_*`), and Eisen/Engineer Turret (`cc_engineer_turret`) with 45-bone rig and clips (`TURREL_IDLE`, `TURRET_START`, `TURRET_SHOOT`).
+- Companion interaction in viewer: `View -> Companion action (deploy / fire)` — drone plays start → forward flight + plasma bursts → stop, turret unfolds and fires a 3-shot burst; `View -> Companion destroy / break` — explosion effect, hide/death sound and respawn after 2.4s.
+- Original companion FX and audio: muzzle locators from QC TPL (`muzzle_tip`, `sfx_source_pt`, `cntr_gun_01`), `wpn_drone_plasma` projectile model, tracer/glow flashes, FMOD sounds (`qk_char_strogg_ability_drone_*`, `qk_char_engineer_ability_turret_*`) and ability VO (`qk_vo_strogginfiltrator_ability_activate_*`, `qk_vo_terada_ability_activate_*`).
+- Companion drone variant selector: `View -> Companion drone variant` (Auto / Default / Angelic / Lore).
+- Rigged companion QCM1 pack in `companions/` and animation libraries in `qc_animations/companion_*` built by `scripts/build-companions.mjs`; companion rig JSON in `reports/rigs/companion_*.json`.
+- CLI options `--compaction`, `--compbreak`, `--compskin <auto|default|angelic|lore>` for automated companion verification.
+
+### Changed
+
+- Companion surfaces now stay under companion rig control (champion rig no longer overwrites them); weapon FX tick works for companion shots.
+- Version metadata updated to 1.3.0.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

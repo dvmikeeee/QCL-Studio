@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.2.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators, weapon animation clip browser and original QC sound/voice playback browser.
+**Version 1.3.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators, weapon animation clip browser, original QC sound/voice playback browser and interactive rigged companions (Recon Drone / Engineer Turret).
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -8,6 +8,7 @@
 
 - Open and inspect `.qcm1` and `.md3` models.
 - Third-person (`_tp`) weapons and all 17 Quake Champions with skins, vanity accessories and companions.
+- Interactive rigged QC companions: Strogg & Peeker Recon Drone (`Default` / `Angelic` / `Lore`, 34/18/23-bone rigs) and Eisen/Engineer Turret (45-bone rig): original Morpheme idle/locomotion/deploy/shoot animations, `View -> Companion action (deploy / fire)`, `View -> Companion destroy / break` (explosion + respawn), original muzzle locators, projectile FX, weapon sounds and champion ability VO. CLI: `--compaction`, `--compbreak`, `--compskin <auto|default|angelic|lore>`.
 - Quake Live player character assembly from `lower.md3` / `upper.md3` / `head.md3` with per-frame attachment tags (`tag_torso`, `tag_head`), supporting both game files (`assets\models\players\<name>`) and converted packs (`ql-md3-pack\players\anarki`).
 - QL Skins panel: lists and applies game `.skin` variants per part (default, blue, red, bright, sport, etc.) with original RGB colours.
 - Full QC animation library + clip panel: all original Morpheme clips for 17 champions (175–211 clips each; menu, movement, crouch/jump/land, abilities, taunts, weapon handling) and all TPL-baked weapon clips (shoot, muzzle, QD_*, reload, barrel, zoom, empty).
@@ -34,6 +35,7 @@ Generated screenshots are intentionally not stored in this repository because th
 - OpenGL 2.0 capable GPU/driver.
 - To build from source: `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` (or `build.ps1`).
 - To use the batch QL MD3 converter: Node.js with `meshoptimizer`, Python + Pillow (`scripts/qc-to-ql-md3.mjs`, `scripts/ql_md3_atlas.py`), and the converter scripts from the companion workspace. The standalone viewer itself does not require Node.js or Python.
+- Animated companions use the local rig pack `companions/*.qcm1`, `reports/rigs/companion_*.json` and `qc_animations/companion_*` generated from original `D:\QC` files by `scripts/build-companions.mjs`; if the rig pack is absent the viewer falls back to the static TPL companion.
 
 ## Build
 

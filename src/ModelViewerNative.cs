@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
-[assembly: AssemblyInformationalVersion("1.2.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyInformationalVersion("1.3.0")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -451,7 +451,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.2.0";
+    public const string AppVersion = "1.3.0";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -481,6 +481,15 @@ class ViewerForm : Form, IMessageFilter {
     ChampClipData champClip=null; string champClipFile=""; double champClipStart=0; bool champClipLoop=true; int champLastFrame=-1; double champLastPos=-1; float champAnimSpeed=0.5f;
     Dictionary<string,ChampClipData> champClipCache=new Dictionary<string,ChampClipData>(StringComparer.OrdinalIgnoreCase);
     float[][] champSkin=null;
+    // --- QC companions (Strogg recon drone / Engineer turret) ---
+    Model companion=null; string companionName="", companionToken="", companionType="", companionVariant="auto", companionIdleClip="", companionClipFile="";
+    ChampRig companionRig=null; ChampClipData compClip=null; double compClipStart=0; bool compClipLoop=true; int compLastFrame=-1; double compLastPos=-1; double compLastPose=0;
+    float companionScale=1f, companionDx=0, companionDy=0, companionDz=0, compMoveX=0, compMoveY=0, compHover=0;
+    float[] companionMuzzleLocal=new float[]{0,0,0};
+    List<Surface> companionSurfaces=new List<Surface>(); float[][] compSkin=null;
+    int compAction=0, compShotsFired=0; double compActionStart=0, compNextShot=0, compDeadUntil=0; bool compDead=false;
+    bool cliCompAction=false, cliCompBreak=false; string startupCompSkin="";
+    QcSoundLib compSfxLib=null, compVoLib=null; List<QcSoundItem> compSfxItems=null, compVoItems=null;
     string auditDir="", auditOut="", shotsDir=""; bool auditStarted=false; float startupAnimFrame=-1f; float startupDist=0f, startupYaw=float.NaN, startupPitch=float.NaN; bool showFirstPerson=true, showWorldModels=true, showCompanion=true;
     Dictionary<uint,string> texIdPath=new Dictionary<uint,string>();
 
@@ -538,6 +547,9 @@ class ViewerForm : Form, IMessageFilter {
             " - Open and inspect .qcm1 and .md3 models natively (no WebView2/HTML).\r\n" +
             " - 106 third-person weapons and all 17 champions (head/upper/lower parts).\r\n" +
             " - Champion skins, vanity accessories, companions, hoverboard skins and hair (alpha cutout, wind sway).\r\n" +
+            " - Original rigged companions: Strogg & Peeker Recon Drone (Default/Angelic/Lore variants, 34/18/23-bone rigs) and Eisen/Engineer Turret (45-bone rig), with real Morpheme locomotion/idle/deploy/shoot animations.\r\n" +
+            " - Companion interaction: View -> Companion action (drone deploy/fly/shoot plasma, turret unfold/fire burst), destroy/break with explosion and respawn; original muzzle locators, projectile FX and original drone/turret sounds + champion VO (View -> Companion drone variant).\r\n" +
+            " - CLI companion diagnostics: --compaction, --compbreak, --compskin <auto|default|angelic|lore>.\r\n" +
             " - Rig/skin animation playback, rest pose, idle/shoot/reload weapon animation.\r\n" +
             " - Full QC animation library: all original Morpheme clips for 17 champions in a clip panel (menu + gameplay + abilities + taunts).\r\n" +
             " - Weapon animation clip browser: all TPL-baked clips per weapon (shoot, muzzle, QD_*, reload, barrel, zoom, empty).\r\n" +
@@ -895,6 +907,28 @@ class ViewerForm : Form, IMessageFilter {
         miAnimations.CheckedChanged += (ss,e)=>{ if(animPanel!=null) animPanel.Visible = miAnimations.Checked; if(animPanel!=null) animPanel.BringToFront(); };
         miAccessories.CheckedChanged += (ss,e)=>{ if(accessoriesPanel!=null) accessoriesPanel.Visible = miAccessories.Checked; if(accessoriesPanel!=null) accessoriesPanel.BringToFront(); };
         miCompanion.CheckedChanged += (ss,e)=>{ showCompanion = miCompanion.Checked; UpdateCompanionVisibility(); };
+        var miCompAction = new ToolStripMenuItem("Companion action (deploy / fire)");
+        miCompAction.Click += (ss,e)=>{ TriggerCompanionAction(); };
+        var miCompBreak = new ToolStripMenuItem("Companion destroy / break");
+        miCompBreak.Click += (ss,e)=>{ TriggerCompanionBreak(); };
+        var miCompSkin = new ToolStripMenuItem("Companion drone variant");
+        var miCompSkinAuto = new ToolStripMenuItem("Auto (from body skin)") { Checked = true };
+        var miCompSkinDefault = new ToolStripMenuItem("Default") { Checked = false };
+        var miCompSkinAngelic = new ToolStripMenuItem("Angelic") { Checked = false };
+        var miCompSkinLore = new ToolStripMenuItem("Lore") { Checked = false };
+        Action<string> setCompVariant = (v)=>{
+            companionVariant=v;
+            miCompSkinAuto.Checked=(v=="auto"); miCompSkinDefault.Checked=(v=="default"); miCompSkinAngelic.Checked=(v=="angelic"); miCompSkinLore.Checked=(v=="lore");
+            if(model!=null){
+                string mn=(model.Name??"").ToLowerInvariant();
+                if(mn=="cc_strogg_infiltrator" || mn=="mm_strogg_infiltrator") TryLoad(currentModelPath);
+            }
+        };
+        miCompSkinAuto.Click += (ss,e)=>setCompVariant("auto");
+        miCompSkinDefault.Click += (ss,e)=>setCompVariant("default");
+        miCompSkinAngelic.Click += (ss,e)=>setCompVariant("angelic");
+        miCompSkinLore.Click += (ss,e)=>setCompVariant("lore");
+        miCompSkin.DropDownItems.Add(miCompSkinAuto); miCompSkin.DropDownItems.Add(miCompSkinDefault); miCompSkin.DropDownItems.Add(miCompSkinAngelic); miCompSkin.DropDownItems.Add(miCompSkinLore);
         miFiles.CheckedChanged += (ss,e)=>{ left.Visible = miFiles.Checked; };
         miTools.CheckedChanged += (ss,e)=>{ toolsPanel.Visible = miTools.Checked; };
         miLog.CheckedChanged += (ss,e)=>{ bottom.Visible = miLog.Checked; };
@@ -907,6 +941,9 @@ class ViewerForm : Form, IMessageFilter {
         view.DropDownItems.Add(miSkins);
         view.DropDownItems.Add(miAnimations);
         view.DropDownItems.Add(miCompanion);
+        view.DropDownItems.Add(miCompAction);
+        view.DropDownItems.Add(miCompBreak);
+        view.DropDownItems.Add(miCompSkin);
         view.DropDownItems.Add(miAccessories);
         view.DropDownItems.Add(new ToolStripSeparator());
         var miReset = new ToolStripMenuItem("Reset panel layout");
@@ -947,7 +984,7 @@ class ViewerForm : Form, IMessageFilter {
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ if(qcSounds!=null) qcSounds.Update(); TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
         try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--qlskin"){ startupQlSkin=args[ai+1]; ai++; } else if(args[ai]=="--qlanim"){ startupQlAnim=args[ai+1]; ai++; } else if(args[ai]=="--qlframe"){ float qf; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qf)) startupQlFrame=qf; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
-        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--soundtest" && ai+1<args.Length){ cliSoundTest=args[ai+1]; ai++; } else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } } }catch{}
+        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--soundtest" && ai+1<args.Length){ cliSoundTest=args[ai+1]; ai++; } else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } else if(args[ai]=="--compaction") cliCompAction=true; else if(args[ai]=="--compbreak") cliCompBreak=true; else if(args[ai]=="--compskin" && ai+1<args.Length){ startupCompSkin=args[ai+1]; ai++; } } }catch{}
         if(cliBatchQl){ this.Shown += (ss,e)=>{ try{ RunBatchQlCli(); }catch(Exception ex){ Log("CLI BATCHQL ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
         if(!string.IsNullOrEmpty(cliSoundTest)){ this.Shown += (ss,e)=>{ try{ RunSoundTestCli(cliSoundTest); }catch(Exception ex){ Log("CLI SOUNDTEST ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
         if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else if(args!=null && args.Length>0 && Directory.Exists(args[0]) && IsQlPlayerDir(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
@@ -1715,6 +1752,7 @@ class ViewerForm : Form, IMessageFilter {
     void TryLoad(string path){ try {
         if(!string.Equals(currentModelPath, path, StringComparison.OrdinalIgnoreCase)) currentSkin = "";
         currentModelPath = path;
+        if(!string.IsNullOrEmpty(startupCompSkin)) companionVariant=startupCompSkin;
         model = LoadModel(path);
         dist = 11.5f; yaw=35f; pitch=20f; panX=0f; panY=0f;
         if(startupDist>0f) dist=startupDist;
@@ -1748,6 +1786,7 @@ class ViewerForm : Form, IMessageFilter {
         AutoApplySkinsAndMaterials(path);
         InitWeaponFire(model);
         InitAnim();
+        if(cliCompBreak && companion!=null) TriggerCompanionBreak(); else if(cliCompAction && companion!=null) TriggerCompanionAction();
         FillDetails();
         RefreshChampionSkins(path);
         RefreshAccessories();
@@ -2260,7 +2299,7 @@ class ViewerForm : Form, IMessageFilter {
     Model LoadModel(string path){
         string qlDir=FindQlPlayerDir(path);
         if(qlDir!=null){ QlPlayerState qp; var pm=LoadQlPlayerModel(qlDir, out qp); lastFxRemoved=0; return pm; }
-        qlPlayer=null;
+        qlPlayer=null; ResetCompanionState();
         var ext = Path.GetExtension(path).ToLowerInvariant();
         string loadPath = path;
         if(ext==".tpl"){
@@ -2329,16 +2368,36 @@ class ViewerForm : Form, IMessageFilter {
         var p=HeadBindPivot(m);
         foreach(var s in m.Surfaces){ if(s==null || !s.IsHair) continue; if(onlyMissing && s.HairSway!=null && s.HairSway.Length==s.Verts.Count) continue; ComputeHairSwaySurface(s,p[0],p[1],p[2]); }
     }
-    static string CompanionModelFor(string modelName, string skin){
+    string CompanionModelFor(string modelName, string skin){
         string n=(modelName??"").Trim().ToLowerInvariant();
         if(n.EndsWith(".tpl", StringComparison.Ordinal)) n=n.Substring(0,n.Length-4);
         if(n=="cc_engineer" || n=="mm_engineer") return "cc_engineer_turret";
         if(n=="cc_strogg_infiltrator" || n=="mm_strogg_infiltrator"){
+            string v=(companionVariant??"auto").ToLowerInvariant();
+            if(v=="angelic") return "cc_drone_angelic";
+            if(v=="lore") return "cc_drone_lore";
+            if(v=="default") return "cc_drone";
             string s=(skin??"").ToLowerInvariant();
             if(s.Contains("angelic")) return "cc_drone_angelic";
             if(s.Contains("lore")) return "cc_drone_lore";
             return "cc_drone";
         }
+        return null;
+    }
+    string CompanionTokenFor(string compName){
+        string n=(compName??"").ToLowerInvariant();
+        if(n=="cc_drone") return "companion_drone";
+        if(n=="cc_drone_angelic") return "companion_drone_angelic";
+        if(n=="cc_drone_lore") return "companion_drone_lore";
+        if(n=="cc_engineer_turret") return "companion_turret";
+        return "";
+    }
+    string FindCompanionQcm1(string compName){
+        var cands=new List<string>();
+        cands.Add(Path.Combine(exeDir,"companions",compName+".qcm1"));
+        cands.Add(Path.Combine(exeDir,"..","companions",compName+".qcm1"));
+        cands.Add(Path.Combine(@"D:\prj\qlive\dist\weapon-archives\ModelViewerNative\companions",compName+".qcm1"));
+        foreach(var c in cands){ try{ var f=Path.GetFullPath(c); if(File.Exists(f)) return f; }catch{} }
         return null;
     }
     string FindCompanionTpl(string compName){
@@ -2357,9 +2416,18 @@ class ViewerForm : Form, IMessageFilter {
         }
         return null;
     }
+    void ResetCompanionState(){
+        try{ if(compSfxLib!=null) compSfxLib.Stop(); if(compVoLib!=null) compVoLib.Stop(); }catch{}
+        companion=null; companionName=""; companionToken=""; companionType=""; companionIdleClip=""; companionClipFile=""; companionRig=null; compClip=null; compLastFrame=-1; compLastPos=-1;
+        companionSurfaces.Clear(); compAction=0; compShotsFired=0; compMoveX=0f; compMoveY=0f; compHover=0f; compDead=false; compDeadUntil=0; compNextShot=0; compActionStart=0;
+    }
     Model LoadCompanionModel(string compName, string tplPath){
-        string qcm=ConvertTplToQcm1(tplPath, false);
-        var cm=LoadQcm1(qcm);
+        Model cm=null;
+        try{
+            string qcm=FindCompanionQcm1(compName);
+            if(!string.IsNullOrEmpty(qcm)){ cm=LoadQcm1(qcm); Log("COMPANION QCM "+qcm+" rig="+(cm!=null && cm.Rig!=null?"yes":"no")); }
+        }catch(Exception ex){ Log("COMPANION QCM ERR "+ex.Message); cm=null; }
+        if(cm==null){ string qcm=ConvertTplToQcm1(tplPath, false); cm=LoadQcm1(qcm); }
         cm.Name=compName; cm.Path=tplPath;
         string dir=Path.GetDirectoryName(tplPath);
         foreach(var s in cm.Surfaces){
@@ -2372,6 +2440,7 @@ class ViewerForm : Form, IMessageFilter {
         return cm;
     }
     void AttachCompanionIfAny(Model m){
+        ResetCompanionState();
         if(m==null) return;
         try{
             string compName=CompanionModelFor(m.Name, currentSkin);
@@ -2386,21 +2455,233 @@ class ViewerForm : Form, IMessageFilter {
             float dx=drone ? (m.MaxX + 0.12f - cs*cm.MinX) : (m.MaxX + 0.18f - cs*cm.MinX);
             float dy=drone ? (1.05f - cs*cm.MinY) : (-cs*cm.MinY);
             float dz=mcz - cs*ccz;
+            companion=cm; companionRig=cm.Rig; companionName=compName; companionToken=CompanionTokenFor(compName); companionType=drone?"drone":"turret";
+            companionScale=cs; companionDx=dx; companionDy=dy; companionDz=dz;
+            if(drone){
+                if(compName.EndsWith("_angelic", StringComparison.OrdinalIgnoreCase)) companionMuzzleLocal=new float[]{0f,0.76f,0.637f};
+                else if(compName.EndsWith("_lore", StringComparison.OrdinalIgnoreCase)) companionMuzzleLocal=new float[]{0.499f,0.052f,0f};
+                else companionMuzzleLocal=new float[]{0f,0.624f,0.487f};
+            } else companionMuzzleLocal=new float[]{0f,0.569f,0f};
+            companionSurfaces.Clear();
+            foreach(var s in cm.Surfaces){ s.Companion=true; s.Visible=showCompanion; companionSurfaces.Add(s); m.Surfaces.Add(s); }
+            companionIdleClip = drone ? (compName.EndsWith("_angelic", StringComparison.OrdinalIgnoreCase)?"IDLE.nsa":"IDLE_1.nsa") : "TURREL_IDLE.nsa";
             var ci=System.Globalization.CultureInfo.InvariantCulture;
-            int added=0;
-            foreach(var s in cm.Surfaces){
-                for(int i=0;i<s.Verts.Count;i++){ var v=s.Verts[i]; s.Verts[i]=new[]{ v[0]*cs+dx, v[1]*cs+dy, v[2]*cs+dz }; }
-                s.Companion=true; s.Visible=showCompanion;
-                m.Surfaces.Add(s); added++;
+            if(companionRig!=null){
+                bool ok=PlayCompClip(companionIdleClip,true);
+                Log("COMPANION "+m.Name+" <- "+compName+" rig="+companionRig.N+" surfaces="+companionSurfaces.Count+" scale="+cs.ToString("0.##",ci)+" offset="+dx.ToString("0.##",ci)+","+dy.ToString("0.##",ci)+","+dz.ToString("0.##",ci)+" idle="+companionIdleClip+" ok="+ok);
+            } else {
+                foreach(var s in cm.Surfaces) for(int i=0;i<s.Verts.Count;i++){ var v=s.Verts[i]; s.Verts[i]=new[]{ v[0]*cs+dx, v[1]*cs+dy, v[2]*cs+dz }; }
+                Log("COMPANION "+m.Name+" <- "+compName+" static surfaces="+companionSurfaces.Count);
             }
             m.CalcBounds();
-            Log("COMPANION "+m.Name+" <- "+compName+" surfaces="+added+" scale="+cs.ToString("0.##",ci)+" offset="+dx.ToString("0.##",ci)+","+dy.ToString("0.##",ci)+","+dz.ToString("0.##",ci));
         }catch(Exception ex){ Log("COMPANION ERR "+ex.Message); }
     }
     void UpdateCompanionVisibility(){
         if(model==null) return;
-        foreach(var s in model.Surfaces) if(s.Companion) s.Visible=showCompanion;
+        foreach(var s in companionSurfaces) s.Visible=showCompanion && !compDead;
+        foreach(var s in model.Surfaces) if(s.Companion && companionSurfaces.IndexOf(s)<0) s.Visible=showCompanion && !compDead;
         FillDetails(); glHost.Invalidate();
+    }
+    QcSoundItem FindCompSoundEvent(List<QcSoundItem> items, string[] names){
+        if(items==null || names==null) return null;
+        foreach(var nm in names){ foreach(var it in items) if(string.Equals(it.Name,nm,StringComparison.OrdinalIgnoreCase)) return it; }
+        foreach(var nm in names){ string low=nm.ToLowerInvariant(); foreach(var it in items) if(it.Name.ToLowerInvariant().StartsWith(low)) return it; }
+        return null;
+    }
+    void EnsureCompSfx(){
+        if(compSfxItems!=null) return;
+        if(compSfxLib==null){ compSfxLib=new QcSoundLib(); if(!compSfxLib.Init(exeDir)){ Log("COMP SFX init err "+compSfxLib.Error); compSfxItems=new List<QcSoundItem>(); return; } }
+        string bank=Path.Combine(QcRootDir(),"[sound]","desktop","qk_characters.bank"); string err="";
+        compSfxItems=compSfxLib.LoadBank(bank,Path.Combine(Path.GetTempPath(),"qlive-modelviewer","qc-fsb"),out err);
+        if(!string.IsNullOrEmpty(err)) Log("COMP SFX load "+err);
+    }
+    void EnsureCompVo(){
+        if(compVoItems!=null) return;
+        if(compVoLib==null){ compVoLib=new QcSoundLib(); if(!compVoLib.Init(exeDir)){ Log("COMP VO init err "+compVoLib.Error); compVoItems=new List<QcSoundItem>(); return; } }
+        string bank=Path.Combine(QcRootDir(),"[sound]","desktop","qk_vo.bank"); string err="";
+        compVoItems=compVoLib.LoadBank(bank,Path.Combine(Path.GetTempPath(),"qlive-modelviewer","qc-fsb"),out err);
+        if(!string.IsNullOrEmpty(err)) Log("COMP VO load "+err);
+    }
+    void PlayCompSfx(params string[] names){
+        try{ EnsureCompSfx(); var it=FindCompSoundEvent(compSfxItems,names); if(it==null){ Log("COMP SFX missing "+string.Join("/",names)); return; } int r=compSfxLib.Play(it); Log("COMP SFX "+it.Name+" res="+r); }catch(Exception ex){ Log("COMP SFX err "+ex.Message); }
+    }
+    void PlayCompVo(params string[] names){
+        try{ EnsureCompVo(); var it=FindCompSoundEvent(compVoItems,names); if(it==null){ Log("COMP VO missing "+string.Join("/",names)); return; } int r=compVoLib.Play(it); Log("COMP VO "+it.Name+" res="+r); }catch(Exception ex){ Log("COMP VO err "+ex.Message); }
+    }
+    ChampClipData LoadChampClipFor(string token,string file){
+        token=string.IsNullOrEmpty(token)?"":token;
+        string key=token+"/"+file;
+        ChampClipData hit; if(champClipCache.TryGetValue(key,out hit)) return hit;
+        try{
+            string script=FindScript("champion-clip.mjs"); if(script==null){ Log("CLIP script not found"); return null; }
+            string node="node"; string nodeExe=Path.Combine(exeDir,"app","node","node.exe"); if(File.Exists(nodeExe)) node=nodeExe;
+            string outDir=Path.Combine(Path.GetTempPath(),"modelviewer_native"); Directory.CreateDirectory(outDir);
+            string outPath=Path.Combine(outDir,"clip_"+SanitizeFileToken(token+"_"+file)+".qca");
+            var psi=new ProcessStartInfo(node,"\""+script+"\" \""+token+"\" \""+file+"\" \""+outPath+"\"");
+            psi.WorkingDirectory=Path.GetDirectoryName(script); psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+            var p=Process.Start(psi); var se=p.StandardError.ReadToEnd(); var so=p.StandardOutput.ReadToEnd(); p.WaitForExit();
+            if(p.ExitCode!=0 || !File.Exists(outPath)){ Log("CLIP ERR "+token+"/"+file+" "+se+" "+so); return null; }
+            var b=File.ReadAllBytes(outPath);
+            if(b.Length<32 || Encoding.ASCII.GetString(b,0,4)!="QCA1") return null;
+            int fCount=BitConverter.ToInt32(b,4), sC=BitConverter.ToInt32(b,8), dC=BitConverter.ToInt32(b,12);
+            int sT=BitConverter.ToInt32(b,24), dT=BitConverter.ToInt32(b,28);
+            var c=new ChampClipData(); c.SampleCount=fCount; c.Fps=BitConverter.ToSingle(b,16); c.Duration=BitConverter.ToSingle(b,20);
+            int p2=32;
+            c.StaticIdx=new int[sC]; for(int i=0;i<sC;i++){ c.StaticIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.DynIdx=new int[dC]; for(int i=0;i<dC;i++){ c.DynIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.StaticTIdx=new int[sT]; for(int i=0;i<sT;i++){ c.StaticTIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.DynTIdx=new int[dT]; for(int i=0;i<dT;i++){ c.DynTIdx[i]=BitConverter.ToInt32(b,p2); p2+=4; }
+            c.StaticRot=new float[sC][]; for(int i=0;i<sC;i++){ c.StaticRot[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8),BitConverter.ToSingle(b,p2+12)}; p2+=16; }
+            c.Frames=new float[fCount][][];
+            for(int f=0;f<fCount;f++){ var row=new float[dC][]; for(int i=0;i<dC;i++){ row[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8),BitConverter.ToSingle(b,p2+12)}; p2+=16; } c.Frames[f]=row; }
+            if(c.StaticTIdx!=null && c.StaticTIdx.Length>0){ c.StaticT=new float[sT][]; for(int i=0;i<sT;i++){ c.StaticT[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8)}; p2+=12; } }
+            if(c.DynTIdx!=null && c.DynTIdx.Length>0){ c.TransFrames=new float[fCount][][]; for(int f=0;f<fCount;f++){ var trow=new float[dT][]; for(int i=0;i<dT;i++){ trow[i]=new[]{BitConverter.ToSingle(b,p2),BitConverter.ToSingle(b,p2+4),BitConverter.ToSingle(b,p2+8)}; p2+=12; } c.TransFrames[f]=trow; } }
+            champClipCache[key]=c; return c;
+        }catch(Exception ex){ Log("CLIP EX "+ex.Message); return null; }
+    }
+    void ApplyCompanionPose(float frame){
+        if(companion==null || companionRig==null || compClip==null) return;
+        var rig=companionRig; var clip=compClip; int n=rig.N; if(n<=0 || rig.World==null) return;
+        var lq=new float[n][]; var lt=new float[n][];
+        for(int i=0;i<n;i++){ lq[i]=new float[]{rig.BindQ[i*4],rig.BindQ[i*4+1],rig.BindQ[i*4+2],rig.BindQ[i*4+3]}; lt[i]=new float[]{rig.Pos[i*3],rig.Pos[i*3+1],rig.Pos[i*3+2]}; }
+        for(int k=0;k<clip.StaticIdx.Length;k++){ int bi=clip.StaticIdx[k]; if(bi<0 || bi>=n || (rig.Skip!=null && rig.Skip[bi])) continue; lq[bi]=clip.StaticRot[k]; }
+        if(clip.StaticTIdx!=null && clip.StaticT!=null){ for(int k=0;k<clip.StaticTIdx.Length && k<clip.StaticT.Length;k++){ int bi=clip.StaticTIdx[k]; if(bi<0 || bi>=n || (rig.Skip!=null && rig.Skip[bi])) continue; lt[bi]=new float[]{clip.StaticT[k][0],clip.StaticT[k][1],clip.StaticT[k][2]}; } }
+        float maxF=Math.Max(0,clip.SampleCount-1); float ff=Math.Max(0f,Math.Min(maxF,frame));
+        int f0=(int)Math.Floor(ff); if(f0<0) f0=0; if(f0>=clip.SampleCount) f0=clip.SampleCount-1; int f1=Math.Min(clip.SampleCount-1,f0+1); float ft=ff-f0; if(f1==f0) ft=0f;
+        if(clip.SampleCount>0 && clip.Frames!=null){
+            var row=clip.Frames[f0]; var row1=clip.Frames[f1];
+            for(int k=0;k<clip.DynIdx.Length && k<row.Length;k++){
+                int bi=clip.DynIdx[k]; if(bi<0 || bi>=n || (rig.Skip!=null && rig.Skip[bi])) continue;
+                var bq=new float[]{rig.BindQ[bi*4],rig.BindQ[bi*4+1],rig.BindQ[bi*4+2],rig.BindQ[bi*4+3]};
+                float[] q0=row[k]; float[] q1=(row1!=null && k<row1.Length)?row1[k]:q0;
+                float[] dq=(ft>0.0001f)?QSlerp(q0,q1,ft):q0;
+                lq[bi]=QMul(bq,dq);
+            }
+        }
+        if(clip.TransFrames!=null && clip.DynTIdx!=null){
+            var trow=clip.TransFrames[f0]; var trow1=clip.TransFrames[f1];
+            for(int k=0;k<clip.DynTIdx.Length && k<trow.Length;k++){
+                int bi=clip.DynTIdx[k]; if(bi<0 || bi>=n || (rig.Skip!=null && rig.Skip[bi])) continue;
+                float x=trow[k][0], y=trow[k][1], z=trow[k][2];
+                if(ft>0.0001f && trow1!=null && k<trow1.Length){ x+=(trow1[k][0]-x)*ft; y+=(trow1[k][1]-y)*ft; z+=(trow1[k][2]-z)*ft; }
+                lt[bi][0]+=x; lt[bi][1]+=y; lt[bi][2]+=z;
+            }
+        }
+        var world=new float[n][];
+        for(int i=0;i<n;i++){ var local=MatTR(lq[i],lt[i][0],lt[i][1],lt[i][2]); int p=rig.Parent[i]; world[i]=(p>=0 && p<n && world[p]!=null)?MMul(world[p],local):local; }
+        if(compSkin==null || compSkin.Length!=n) compSkin=new float[n][];
+        for(int i=0;i<n;i++) compSkin[i]=MMul(world[i],rig.BindInv[i]);
+        float cs=companionScale; float dx=companionDx+compMoveX, dy=companionDy+compMoveY+compHover, dz=companionDz;
+        foreach(var srf in companionSurfaces){
+            if(srf.RestFlat==null || srf.VBone==null || srf.VWeight==null) continue;
+            int nv=srf.VWeight.Length/4;
+            for(int i=0;i<nv;i++){
+                if(i>=srf.Verts.Count) break;
+                float x=srf.RestFlat[i*3], y=srf.RestFlat[i*3+1], z=srf.RestFlat[i*3+2];
+                float ox=0f,oy=0f,oz=0f; float wsum=0f;
+                for(int k=0;k<4;k++){ int wb=srf.VWeight[i*4+k]; if(wb==0) continue; int b=srf.VBone[i*4+k]; if(b<0 || b>=n) b=0; var mtx=compSkin[b]; float w=wb/255f; wsum+=w; ox+=w*(mtx[0]*x+mtx[1]*y+mtx[2]*z+mtx[3]); oy+=w*(mtx[4]*x+mtx[5]*y+mtx[6]*z+mtx[7]); oz+=w*(mtx[8]*x+mtx[9]*y+mtx[10]*z+mtx[11]); }
+                if(wsum<=1e-5f){ ox=x; oy=y; oz=z; } else { ox/=wsum; oy/=wsum; oz/=wsum; }
+                var v=srf.Verts[i]; v[0]=ox*cs+dx; v[1]=oy*cs+dy; v[2]=oz*cs+dz;
+            }
+            srf.ComputeNormals();
+        }
+        compLastFrame=f0;
+    }
+    bool PlayCompClip(string file,bool loop){
+        if(companion==null || companionRig==null || string.IsNullOrEmpty(file)) return false;
+        var clip=LoadChampClipFor(companionToken,file); if(clip==null || clip.SampleCount<=0) return false;
+        compClip=clip; companionClipFile=file; compClipLoop=loop; compClipStart=NowSeconds(); compLastFrame=-1; compLastPos=-1; compLastPose=0;
+        compMoveX=0f; compMoveY=0f;
+        ApplyCompanionPose(0f);
+        Log("COMP CLIP "+companionToken+"/"+file+" frames="+clip.SampleCount+" dur="+clip.Duration.ToString("0.###")+" fps="+clip.Fps.ToString("0.#"));
+        return true;
+    }
+    void EnsureCompClip(string file,bool loop){ if(companionClipFile!=file) PlayCompClip(file,loop); }
+    float[] CompanionMuzzlePoint(){
+        float cs=companionScale;
+        return new[]{ companionMuzzleLocal[0]*cs+companionDx+compMoveX, companionMuzzleLocal[1]*cs+companionDy+compMoveY+compHover, companionMuzzleLocal[2]*cs+companionDz };
+    }
+    void TriggerCompanionAction(){
+        if(companion==null || compDead) return;
+        double now=NowSeconds();
+        compAction=1; compActionStart=now; compShotsFired=0; compMoveX=0f; compMoveY=0f;
+        compNextShot=now+(companionType=="drone"?0.55:1.86);
+        if(companionType=="drone"){
+            PlayCompClip("START_FWD.nsa",false);
+            PlayCompSfx("qk_char_strogg_ability_drone_start","qk_char_strogg_ability_drone_start_02");
+            PlayCompVo("qk_vo_strogginfiltrator_ability_activate_01","qk_vo_strogginfiltrator_ability_activate_02");
+            Log("COMPANION ACTION "+companionName+" start");
+        } else {
+            PlayCompClip("TURRET_START.nsa",false);
+            PlayCompSfx("qk_char_engineer_ability_turret_activate_01","qk_char_engineer_ability_turret_activate_02");
+            PlayCompVo("qk_vo_terada_ability_activate_01","qk_vo_terada_ability_activate_02");
+            Log("COMPANION ACTION "+companionName+" deploy");
+        }
+        glHost.Invalidate();
+    }
+    void TriggerCompanionBreak(){
+        if(companion==null || compDead) return;
+        double now=NowSeconds();
+        compDead=true; compDeadUntil=now+2.4; compAction=2; compMoveX=0f; compMoveY=0f; compShotsFired=0;
+        foreach(var s in companionSurfaces) s.Visible=false;
+        var cc=companion.Center(); float cs=companionScale;
+        float cx=cc[0]*cs+companionDx, cy=cc[1]*cs+companionDy, cz=cc[2]*cs+companionDz;
+        for(int i=0;i<12;i++){
+            float ox=RandR(-0.22f,0.22f), oy=RandR(-0.18f,0.28f), oz=RandR(-0.18f,0.18f);
+            AddFlash(cx+ox,cy+oy,cz+oz,RandR(0.25f,0.55f),RandR(0.045f,0.12f),1f,RandR(0.45f,0.85f),RandR(0.08f,0.3f),"explosion");
+        }
+        if(companionType=="drone"){
+            PlayCompSfx("qk_char_strogg_ability_drone_explosion_sfx_01","qk_char_strogg_ability_drone_death_01");
+        } else {
+            PlayCompSfx("qk_char_engineer_ability_turret_destroy_01","qk_char_engineer_ability_turret_destroy_02");
+        }
+        Log("COMPANION BREAK "+companionName);
+        glHost.Invalidate();
+    }
+    void TryCompanionShots(double now,int maxShots,float gap){
+        if(compShotsFired>=maxShots || now<compNextShot) return;
+        bool drone=companionType=="drone";
+        compShotsFired++; compNextShot=now+gap;
+        var mp=CompanionMuzzlePoint();
+        float cr=drone?0.35f:1f, cg=drone?0.85f:0.5f, cb=drone?1f:0.15f;
+        AddFlash(mp[0],mp[1],mp[2],0.10f,0.085f,cr,cg,cb,"muzzle");
+        AddFlash(mp[0],mp[1],mp[2],0.16f,0.045f,1f,1f,1f,"flash");
+        AddBeam(mp[0],mp[1],mp[2],mp[0]+5.5f,mp[1],mp[2],"tracer",0.16f,0.018f,cr,cg,cb);
+        // Drone uses its original plasma model; turret's wpn_turret_plaster_shot template is a placeholder box, so use procedural plasma glow for it.
+        wProjs.Add(new WFxProj{X=mp[0],Y=mp[1],Z=mp[2],VX=drone?8f:14f,VY=0f,VZ=0f,AX=0,AY=0,AZ=0,Age=0f,Life=drone?0.75f:0.45f,Size=drone?0.05f:0.045f,R=cr,G=cg,B=cb,Kind="plasma",Seed=RandR(0f,10f),Explode=true,ModelName=drone?"wpn_drone_plasma":"",ModelScale=drone?0.30f:0.24f,Spin=drone?260f:0f,Pulse=0.18f,PulseRate=12f,Glow=1f});
+        try{
+            if(drone){ string[] sn={"qk_char_strogg_ability_drone_shot_01","qk_char_strogg_ability_drone_shot_02","qk_char_strogg_ability_drone_shot_03"}; PlayCompSfx(sn[(compShotsFired-1)%sn.Length]); }
+            else { string[] sn={"qk_char_engineer_ability_turret_shot_body_01","qk_char_engineer_ability_turret_shot_body_02","qk_char_engineer_ability_turret_shot_body_03"}; PlayCompSfx(sn[(compShotsFired-1)%sn.Length]); }
+        }catch{}
+        var ci=System.Globalization.CultureInfo.InvariantCulture;
+        Log("COMP SHOT "+companionName+" #"+compShotsFired+" at "+mp[0].ToString("0.##",ci)+","+mp[1].ToString("0.##",ci)+","+mp[2].ToString("0.##",ci));
+    }
+    void TickCompanionAnim(){
+        if(companion==null) return;
+        double now=NowSeconds();
+        if(compDead){ if(now>=compDeadUntil){ compDead=false; compAction=0; foreach(var s in companionSurfaces) s.Visible=showCompanion; PlayCompClip(companionIdleClip,true); Log("COMPANION RESPAWN "+companionName); } return; }
+        if(companionRig==null) return;
+        if(compAction==1){
+            double el=now-compActionStart;
+            if(companionType=="drone"){
+                if(el<0.45){ EnsureCompClip("START_FWD.nsa",false); float k=(float)(el/0.45); compMoveX=0.32f*k; compMoveY=0.05f*k; }
+                else if(el<1.55){ EnsureCompClip("FWD.nsa",true); compMoveX=0.32f; compMoveY=0.05f; TryCompanionShots(now,3,0.18f); }
+                else if(el<1.95){ EnsureCompClip("STOP_FWD.nsa",false); float k=(float)((el-1.55)/0.4); compMoveX=0.32f*(1f-k); compMoveY=0.05f*(1f-k); }
+                else { compAction=0; compMoveX=0f; compMoveY=0f; PlayCompClip(companionIdleClip,true); Log("COMPANION ACTION END "+companionName); }
+            } else {
+                if(el<1.833){ EnsureCompClip("TURRET_START.nsa",false); }
+                else if(el<1.833+0.78){ EnsureCompClip("TURRET_SHOOT.nsa",true); TryCompanionShots(now,3,0.17f); }
+                else { compAction=0; PlayCompClip(companionIdleClip,true); Log("COMPANION ACTION END "+companionName); }
+            }
+        }
+        if(compClip==null) return;
+        compHover=(companionType=="drone" && compAction==0)?0.025f*(float)Math.Sin(now*2.3):0f;
+        double el2=now-compClipStart; double fps=Math.Max(1f,compClip.Fps), dur=Math.Max(0.03,compClip.Duration);
+        double pos;
+        if(compClipLoop) { double e=el2%dur; if(e<0) e=0; pos=e*fps; }
+        else pos=Math.Min(Math.Max(0,compClip.SampleCount-1),Math.Max(0,el2*fps));
+        bool need=compAction==1 || companionType=="drone" && Math.Abs(now-compLastPose)>0.033 || Math.Abs(pos-compLastPos)>0.02;
+        if(need){ compLastPos=pos; compLastPose=now; ApplyCompanionPose((float)pos); glHost.Invalidate(); }
     }
     static string HeroKey(string modelName){
         string n=(modelName??"").Trim().ToLowerInvariant();
@@ -3972,7 +4253,7 @@ void main(){
         if(champSkin==null || champSkin.Length!=n) champSkin=new float[n][];
         for(int i=0;i<n;i++) champSkin[i]=MMul(world[i],rig.BindInv[i]);
         foreach(var srf in model.Surfaces){
-            if(srf.RestFlat==null || srf.VBone==null || srf.VWeight==null) continue;
+            if(srf.Companion || srf.RestFlat==null || srf.VBone==null || srf.VWeight==null) continue;
             int nv=srf.VWeight.Length/4;
             for(int i=0;i<nv;i++){
                 if(i>=srf.Verts.Count) break;
@@ -4070,10 +4351,13 @@ void main(){
     }
     void TickAnim(){
         try{
+            if(compSfxLib!=null) compSfxLib.Update();
+            if(compVoLib!=null) compVoLib.Update();
+            TickCompanionAnim();
+            TickWeaponFx();
             if(qlPlayer!=null){ TickQlPlayerAnim(); UpdateAnimLabel(); return; }
             if(champAnim){ TickChampAnim(); UpdateAnimLabel(); return; }
             EnsureAnimUpdated();
-            TickWeaponFx();
             if(model!=null && wProfile!=null && wProfile.Kind!="melee"){
                 if(autoFire && burstLeft==0 && DateTime.UtcNow>=nextFire) FireWeapon();
                 UpdateAnimLabel();
@@ -4099,7 +4383,7 @@ void main(){
         animPlaying=false; champRestPose=true; champClip=null; champClipFile=""; champLastFrame=-1; champLastPos=-1;
         if(btnAnimPlay!=null) btnAnimPlay.Text="Play";
         foreach(var srf in model.Surfaces){
-            if(srf.RestFlat==null) continue;
+            if(srf.Companion || srf.RestFlat==null) continue;
             int n=Math.Min(srf.Verts.Count, srf.RestFlat.Length/3);
             for(int i=0;i<n;i++){ var v=srf.Verts[i]; v[0]=srf.RestFlat[i*3]; v[1]=srf.RestFlat[i*3+1]; v[2]=srf.RestFlat[i*3+2]; }
             srf.ComputeNormals();
@@ -5222,8 +5506,8 @@ void main(){
             if(lastFxTick==DateTime.MinValue){ lastFxTick=now; return; }
             float dt=(float)(now-lastFxTick).TotalSeconds; lastFxTick=now;
             if(dt<=0f) return; if(dt>0.12f) dt=0.05f;
-            if(model==null || wProfile==null) return;
-            if(burstLeft>0 && wProfile.Kind!="melee"){
+            if(model==null) return;
+            if(wProfile!=null && burstLeft>0 && wProfile.Kind!="melee"){
                 double ns=(now-animStart).TotalSeconds;
                 if(ns>=burstNext){
                     int bi=wProfile.Burst-burstLeft;
@@ -6102,6 +6386,7 @@ void main(){
         foreach(var f in files){
             string name=Path.GetFileNameWithoutExtension(f); string err="";
             try{
+                if(!string.IsNullOrEmpty(startupCompSkin)) companionVariant=startupCompSkin;
                 var m = LoadModel(f); model=m; bool isQlP=qlPlayer!=null; currentModelPath=isQlP?qlPlayer.Dir:f; lastHit=DateTime.MinValue; lastShot=DateTime.MinValue; lastAutoHit=DateTime.MinValue; autoAttack=false; autoFire=false;
                 if(!isQlP){ try{ AutoApplySkinsAndMaterials(f); }catch{} RefreshAccessories(); }
                 if(m.Surfaces.Count==0) throw new Exception("no surfaces");
@@ -6138,6 +6423,16 @@ void main(){
                     float af=Math.Max(0f,Math.Min((float)(champClip.SampleCount-1),startupAnimFrame));
                     animPlaying=false; ApplyChampFrame(af); champLastPos=af;
                 }
+                if(companion!=null){
+                    if(cliCompBreak) TriggerCompanionBreak();
+                    else if(cliCompAction){
+                        TriggerCompanionAction();
+                        double now=NowSeconds();
+                        compActionStart=now-(companionType=="drone"?0.72:2.05);
+                        compNextShot=now;
+                        TickCompanionAnim();
+                    }
+                }
                 }
                 if(!string.IsNullOrEmpty(startupAccessory)){
                     AccessoryDef ad;
@@ -6170,6 +6465,6 @@ void main(){
         Log("AUDIT DONE models="+count+" issues="+issues+" file="+outFile+" sec="+sw.Elapsed.TotalSeconds.ToString("0"));
     }
     uint ResolveOrZero(uint id){ return id; }
-    protected override void OnFormClosed(FormClosedEventArgs e){ if(hglrc!=IntPtr.Zero) GL.wglDeleteContext(hglrc); base.OnFormClosed(e); }
+    protected override void OnFormClosed(FormClosedEventArgs e){ try{ if(compSfxLib!=null) compSfxLib.ReleaseBank(); if(compVoLib!=null) compVoLib.ReleaseBank(); if(qcSounds!=null) qcSounds.ReleaseBank(); }catch{} if(hglrc!=IntPtr.Zero) GL.wglDeleteContext(hglrc); base.OnFormClosed(e); }
 }
 class App { [STAThread] static void Main(string[] args){ Application.EnableVisualStyles(); Application.Run(new ViewerForm(args)); } }
