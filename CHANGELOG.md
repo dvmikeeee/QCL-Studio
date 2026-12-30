@@ -3,6 +3,18 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.2.0] - 2026-12-30
+
+### Added
+
+- Original QC Sounds & VO browser (`QC Sounds & VO...` in Tools panel): loads embedded FSB5 sample banks from all `.bank` files in `D:\QC\[sound]\desktop` (weapons, characters, VO, announcer localizations, SFX, ambience) through local `fmod.dll` (FMOD5 C API) and plays every subsound with real original audio.
+- Sound browser controls: bank selector, live search filter, play/stop, copy sound name, duration; double-click to play; 1200+ weapon sounds, 2100+ VO lines, 480+ announcer lines per language, ambient/SFX banks available.
+- CLI diagnostic `--soundtest <bank|all>` to verify FMOD bank loading and playback in logs.
+
+### Changed
+
+- Version metadata updated to 1.2.0.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

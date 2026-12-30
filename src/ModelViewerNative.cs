@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -343,11 +343,115 @@ class MiniJson {
     public static float[] Floats(object o){ var l=o as List<object>; if(l==null) return null; var a=new float[l.Count]; for(int i=0;i<l.Count;i++){ object v=l[i]; a[i]= v is double ? (float)(double)v : 0f; } return a; }
 }
 
+class QcSoundItem { public string Bank=""; public string Name=""; public uint LengthMs=0; public int Part=0; public int Index=0; }
+class QcSoundLib {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr LoadLibrary(string path);
+    [DllImport("kernel32.dll", CharSet=CharSet.Ansi, SetLastError=true)] static extern IntPtr GetProcAddress(IntPtr module, string name);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSystemCreate(out IntPtr sys, uint ver);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSystemInit(IntPtr sys, int maxch, uint flags, IntPtr extra);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSystemCreateSound(IntPtr sys, [MarshalAs(UnmanagedType.LPStr)] string name, uint mode, IntPtr exinfo, out IntPtr sound);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSoundGetNumSubSounds(IntPtr sound, out int num);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSoundGetSubSound(IntPtr sound, int idx, out IntPtr sub);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSoundGetName(IntPtr sound, byte[] name, int namelen);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSoundGetLength(IntPtr sound, out uint len, uint type);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSystemPlaySound(IntPtr sys, IntPtr sound, IntPtr group, int paused, out IntPtr channel);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnChannelStop(IntPtr channel);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSystemUpdate(IntPtr sys);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FnSoundRelease(IntPtr sound);
+    FnSystemCreate sysCreate; FnSystemInit sysInit; FnSystemCreateSound createSound; FnSoundGetNumSubSounds getNumSub; FnSoundGetSubSound getSub; FnSoundGetName getName; FnSoundGetLength getLength; FnSystemPlaySound playSound; FnChannelStop channelStop; FnSystemUpdate sysUpdate; FnSoundRelease soundRelease;
+    IntPtr system=IntPtr.Zero, module=IntPtr.Zero, channel=IntPtr.Zero;
+    List<IntPtr> parents=new List<IntPtr>();
+    Dictionary<long,IntPtr> subs=new Dictionary<long,IntPtr>();
+    public bool Ready=false; public string Error=""; public string DllPath="";
+    T Bind<T>(string name) where T:class { IntPtr p=GetProcAddress(module,name); if(p==IntPtr.Zero) throw new Exception("FMOD export not found: "+name); return (T)(object)Marshal.GetDelegateForFunctionPointer(p,typeof(T)); }
+    public bool Init(string exeDir){
+        try{
+            var cands=new List<string>();
+            string env=Environment.GetEnvironmentVariable("QC_FMOD_DLL"); if(!string.IsNullOrEmpty(env)) cands.Add(env);
+            if(!string.IsNullOrEmpty(exeDir)) cands.Add(Path.Combine(exeDir,"fmod.dll"));
+            cands.Add(@"D:\SteamLibrary\steamapps\common\quakechampions\client\bin\pc\fmod.dll");
+            foreach(var c in cands){ if(File.Exists(c)){ DllPath=c; break; } }
+            if(string.IsNullOrEmpty(DllPath)){ Error="fmod.dll not found (place it next to QCL Studio or set QC_FMOD_DLL)"; return false; }
+            module=LoadLibrary(DllPath); if(module==IntPtr.Zero){ Error="LoadLibrary failed: "+DllPath; return false; }
+            sysCreate=Bind<FnSystemCreate>("FMOD5_System_Create"); sysInit=Bind<FnSystemInit>("FMOD5_System_Init"); createSound=Bind<FnSystemCreateSound>("FMOD5_System_CreateSound");
+            getNumSub=Bind<FnSoundGetNumSubSounds>("FMOD5_Sound_GetNumSubSounds"); getSub=Bind<FnSoundGetSubSound>("FMOD5_Sound_GetSubSound"); getName=Bind<FnSoundGetName>("FMOD5_Sound_GetName");
+            getLength=Bind<FnSoundGetLength>("FMOD5_Sound_GetLength"); playSound=Bind<FnSystemPlaySound>("FMOD5_System_PlaySound"); channelStop=Bind<FnChannelStop>("FMOD5_Channel_Stop");
+            sysUpdate=Bind<FnSystemUpdate>("FMOD5_System_Update"); soundRelease=Bind<FnSoundRelease>("FMOD5_Sound_Release");
+            int r=sysCreate(out system,0x00020216u); if(r!=0 || system==IntPtr.Zero){ Error="FMOD5_System_Create failed ("+r+")"; return false; }
+            r=sysInit(system,32,0u,IntPtr.Zero); if(r!=0){ Error="FMOD5_System_Init failed ("+r+")"; return false; }
+            Ready=true; return true;
+        }catch(Exception ex){ Error=ex.Message; return false; }
+    }
+    public void Update(){ if(Ready && system!=IntPtr.Zero){ try{ sysUpdate(system); }catch{} } }
+    public void Stop(){ if(Ready && channel!=IntPtr.Zero){ try{ channelStop(channel); }catch{} channel=IntPtr.Zero; } }
+    public void ReleaseBank(){
+        Stop();
+        if(Ready){ foreach(var p in parents){ try{ soundRelease(p); }catch{} } }
+        parents.Clear(); subs.Clear();
+    }
+    static int FindBytes(byte[] b,int start,int len,byte[] pat){ int end=start+len; for(int i=start;i<=end-pat.Length;i++){ bool ok=true; for(int k=0;k<pat.Length;k++) if(b[i+k]!=pat[k]){ ok=false; break; } if(ok) return i; } return -1; }
+    static List<byte[]> ExtractFsbParts(byte[] bank, out List<string> tags){
+        var parts=new List<byte[]>(); tags=new List<string>();
+        byte[] fsb={0x46,0x53,0x42,0x35};
+        if(bank.Length<12 || bank[0]!=(byte)'R' || bank[1]!=(byte)'I' || bank[2]!=(byte)'F' || bank[3]!=(byte)'F') return parts;
+        int pos=12; int part=0;
+        while(pos+8<=bank.Length){
+            string id=Encoding.ASCII.GetString(bank,pos,4); int sz=BitConverter.ToInt32(bank,pos+4); if(sz<0) break;
+            int d0=pos+8; if(d0+sz>bank.Length) sz=bank.Length-d0;
+            if(id=="SND "){
+                int scan=d0;
+                while(scan<d0+sz){
+                    int at=FindBytes(bank,scan,d0+sz-scan,fsb); if(at<0) break;
+                    int len=d0+sz-at; byte[] buf=new byte[len]; Buffer.BlockCopy(bank,at,buf,0,len); parts.Add(buf); tags.Add(part.ToString()); part++;
+                    scan=at+4;
+                }
+            }
+            pos=d0+sz+(sz&1);
+        }
+        return parts;
+    }
+    public List<QcSoundItem> LoadBank(string bankPath,string cacheDir,out string err){
+        err=""; var items=new List<QcSoundItem>(); ReleaseBank();
+        if(!Ready){ err=Error; return items; }
+        try{
+            string bank=Path.GetFileNameWithoutExtension(bankPath);
+            byte[] raw=File.ReadAllBytes(bankPath); List<string> tags; var parts=ExtractFsbParts(raw,out tags);
+            if(parts.Count==0){ err="No FSB5 data in "+Path.GetFileName(bankPath); return items; }
+            Directory.CreateDirectory(cacheDir);
+            for(int pi=0;pi<parts.Count;pi++){
+                string fp=Path.Combine(cacheDir,bank+"_fsb"+pi+".fsb");
+                File.WriteAllBytes(fp,parts[pi]);
+                IntPtr parent; int r=createSound(system,fp,0x00000200u,IntPtr.Zero,out parent);
+                if(r!=0 || parent==IntPtr.Zero){ r=createSound(system,fp,0u,IntPtr.Zero,out parent); }
+                if(r!=0 || parent==IntPtr.Zero){ err="FMOD createSound failed ("+r+") for "+fp; continue; }
+                parents.Add(parent);
+                int n; getNumSub(parent,out n);
+                byte[] nb=new byte[512];
+                for(int i=0;i<n;i++){
+                    IntPtr sub; if(getSub(parent,i,out sub)!=0 || sub==IntPtr.Zero) continue;
+                    subs[((long)pi<<32)|(uint)i]=sub;
+                    Array.Clear(nb,0,nb.Length); if(getName(sub,nb,nb.Length)!=0) continue;
+                    int z=0; while(z<nb.Length && nb[z]!=0) z++;
+                    string nm=Encoding.UTF8.GetString(nb,0,z); if(nm.Length==0) nm="sample_"+i;
+                    uint ms=0; getLength(sub,out ms,2u);
+                    items.Add(new QcSoundItem{Bank=bank,Name=nm,LengthMs=ms,Part=pi,Index=i});
+                }
+            }
+            return items;
+        }catch(Exception ex){ err=ex.Message; return items; }
+    }
+    public int Play(QcSoundItem it){
+        if(!Ready || it==null) return -99; Stop();
+        IntPtr sub; long key=((long)it.Part<<32)|(uint)it.Index; if(!subs.TryGetValue(key,out sub)) return -98;
+        int r=playSound(system,sub,IntPtr.Zero,0,out channel); if(r!=0){ channel=IntPtr.Zero; }
+        return r;
+    }
+}
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.1.0";
+    public const string AppVersion = "1.2.0";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -395,7 +499,7 @@ class ViewerForm : Form, IMessageFilter {
     class WFxFlash { public float X,Y,Z,Age,Life,Size,R,G,B,VX,VY,VZ; public string Kind="muzzle"; }
     class WFxShell { public float X,Y,Z,VX,VY,VZ,Age,Life,Rot,RotSpeed,AX,AY,AZ; }
     bool useLighting=true, useNormalMaps=true, invertNormalY=true, useOriginalScale=false;
-    bool cliBatchQl=false, cliBatchKeepFx=false; string cliBatchOut="";
+    bool cliBatchQl=false, cliBatchKeepFx=false; string cliBatchOut="", cliSoundTest=""; QcSoundLib qcSounds=null;
     ToolStripMenuItem miSkinsMenu, miCompanionMenu, miAccessoriesMenu, miAnimationsMenu; Dictionary<string,uint> texLookupCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, Dictionary<string,string>> texIndexByRoot = new Dictionary<string, Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string,string> GetTexIndex(string root){
@@ -445,6 +549,7 @@ class ViewerForm : Form, IMessageFilter {
             " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
             " - Accurate fire origins from QL tag_flash/tag_weapon (MD3), QCM1 offsets, and original QC TPL locators (muzzle_tip/tip/tip_muzzle/tip1..3).\r\n" +
             " - Original QC locator data for shell ejection (shells/shells_l/shells_r) and tip light/charge FX points.\r\n" +
+            " - Original QC sound & voice browser: loads embedded FSB5 banks from all 30 FMOD desktop banks via local fmod.dll and plays weapon sounds, champion VO, announcer lines, SFX and map ambience.\r\n" +
             " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
             " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX). CLI: --batchql [--batchout dir] [--keepfx].\r\n" +
             " - CLI audit mode (--audit, --shots, --auditout) for automated checks and screenshots.\r\n\r\n" +
@@ -611,9 +716,12 @@ class ViewerForm : Form, IMessageFilter {
         btnScreenshot.Click+=(ss,e)=>SaveScreenshot();
         var btnBatchQl=new Button{Text="Batch convert → QL MD3...", Dock=DockStyle.Top, Height=24};
         btnBatchQl.Click+=(ss,e)=>ShowBatchQlDialog();
+        var btnSounds=new Button{Text="QC Sounds & VO...", Dock=DockStyle.Top, Height=24};
+        btnSounds.Click+=(ss,e)=>ShowQcSoundBrowser();
         info=new Label{Text="Open .md3/.qcm1 or select QC root", ForeColor=Color.LightGreen, Dock=DockStyle.Top, Height=60};
 
         toolsTop.Controls.Add(btnBatchQl);
+        toolsTop.Controls.Add(btnSounds);
         toolsTop.Controls.Add(btnScreenshot);
         toolsTop.Controls.Add(btnToggle);
         toolsTop.Controls.Add(btnBatch);
@@ -836,11 +944,12 @@ class ViewerForm : Form, IMessageFilter {
         menu.Items.Add(settings);
         menu.Items.Add(help); // Help is always the last top-level menu
 
-        timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
+        timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ if(qcSounds!=null) qcSounds.Update(); TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
         try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--qlskin"){ startupQlSkin=args[ai+1]; ai++; } else if(args[ai]=="--qlanim"){ startupQlAnim=args[ai+1]; ai++; } else if(args[ai]=="--qlframe"){ float qf; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qf)) startupQlFrame=qf; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
-        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } } }catch{}
+        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--soundtest" && ai+1<args.Length){ cliSoundTest=args[ai+1]; ai++; } else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } } }catch{}
         if(cliBatchQl){ this.Shown += (ss,e)=>{ try{ RunBatchQlCli(); }catch(Exception ex){ Log("CLI BATCHQL ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
+        if(!string.IsNullOrEmpty(cliSoundTest)){ this.Shown += (ss,e)=>{ try{ RunSoundTestCli(cliSoundTest); }catch(Exception ex){ Log("CLI SOUNDTEST ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
         if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else if(args!=null && args.Length>0 && Directory.Exists(args[0]) && IsQlPlayerDir(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
     }
     void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
@@ -1430,6 +1539,79 @@ class ViewerForm : Form, IMessageFilter {
         string so=soT.Result, se=seT.Result;
         Log("CLI BATCH QL OUT "+so.Trim()); if(!string.IsNullOrEmpty(se)) Log("CLI BATCH QL ERR "+se.Trim());
         try{ Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir,"batch-convert.log"), "exit="+p.ExitCode+"\n"+so+"\n"+se); }catch{}
+    }
+    void ShowQcSoundBrowser(){
+        try{
+            if(qcSounds==null){
+                qcSounds=new QcSoundLib();
+                if(!qcSounds.Init(exeDir)){ MessageBox.Show(qcSounds.Error,"QC Sounds",MessageBoxButtons.OK,MessageBoxIcon.Warning); return; }
+            }
+            string soundDir=Path.Combine(QcRootDir(),"[sound]","desktop");
+            if(!Directory.Exists(soundDir)){ MessageBox.Show("Sound folder not found: "+soundDir,"QC Sounds",MessageBoxButtons.OK,MessageBoxIcon.Warning); return; }
+            Func<string,int> rank=f=>{ string n=Path.GetFileNameWithoutExtension(f).ToLowerInvariant(); if(n=="qk_weapon") return 0; if(n=="qk_characters") return 1; if(n=="qk_vo") return 2; if(n=="qk_sfx") return 3; if(n.StartsWith("qk_vo_announcer")) return 4; if(n.StartsWith("qk_ambient")) return 5; if(n=="test") return 9; return 6; };
+            var bankFiles=Directory.GetFiles(soundDir,"*.bank").OrderBy(rank).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToList();
+            if(bankFiles.Count==0){ MessageBox.Show("No .bank files in "+soundDir); return; }
+            string cacheDir=Path.Combine(Path.GetTempPath(),"qlive-modelviewer","qc-fsb");
+            var dlg=new Form{Text="QC Sounds & Voice (FMOD banks)",Width=960,Height=660,StartPosition=FormStartPosition.CenterParent,BackColor=Color.FromArgb(24,28,34),ForeColor=Color.Gainsboro,Font=new Font("Segoe UI",9f)};
+            var top=new Panel{Dock=DockStyle.Top,Height=78,BackColor=Color.FromArgb(34,38,46)};
+            var lblBank=new Label{Text="Bank:",Left=10,Top=12,Width=42,ForeColor=Color.Gainsboro};
+            var bankCombo=new ComboBox{Left=54,Top=8,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
+            foreach(var bf in bankFiles) bankCombo.Items.Add(Path.GetFileNameWithoutExtension(bf));
+            var searchBox=new TextBox{Left=400,Top=8,Width=290,BackColor=Color.FromArgb(18,20,24),ForeColor=Color.Gainsboro,BorderStyle=BorderStyle.FixedSingle};
+            var countLbl=new Label{Left=700,Top=12,Width=230,ForeColor=Color.LightGreen,Text="0 sounds"};
+            var btnPlay=new Button{Text="▶ Play",Left=10,Top=40,Width=92,Height=26,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(52,120,72),ForeColor=Color.White};
+            var btnStop=new Button{Text="■ Stop",Left=108,Top=40,Width=82,Height=26,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(90,52,52),ForeColor=Color.White};
+            var btnCopy=new Button{Text="Copy name",Left=196,Top=40,Width=92,Height=26,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(48,52,62),ForeColor=Color.Gainsboro};
+            var stat=new Label{Left=304,Top=44,Width=630,Height=20,ForeColor=Color.Gainsboro,Text="Select a bank; all original FSB5 sounds are playable via local fmod.dll."};
+            top.Controls.AddRange(new Control[]{lblBank,bankCombo,searchBox,countLbl,btnPlay,btnStop,btnCopy,stat});
+            var list=new ListBox{Dock=DockStyle.Fill,IntegralHeight=false,BackColor=Color.FromArgb(18,20,24),ForeColor=Color.Gainsboro,BorderStyle=BorderStyle.FixedSingle,Font=new Font("Consolas",9.5f)};
+            dlg.Controls.Add(list); dlg.Controls.Add(top);
+            List<QcSoundItem> allItems=new List<QcSoundItem>(); List<QcSoundItem> viewItems=new List<QcSoundItem>();
+            bool loading=false;
+            Action refresh=()=>{
+                if(loading) return;
+                string q=(searchBox.Text??"").Trim().ToLowerInvariant(); viewItems.Clear();
+                list.BeginUpdate(); list.Items.Clear();
+                foreach(var it in allItems){ if(q.Length>0 && it.Name.ToLowerInvariant().IndexOf(q,StringComparison.Ordinal) < 0) continue; viewItems.Add(it); list.Items.Add(it.Name+"   ["+(it.LengthMs/1000.0).ToString("0.0")+"s]"); }
+                list.EndUpdate(); countLbl.Text=viewItems.Count+" / "+allItems.Count+" sounds";
+            };
+            Action playSelected=()=>{
+                int i=list.SelectedIndex; if(i<0 || i>=viewItems.Count) return;
+                var it=viewItems[i]; int r=qcSounds.Play(it); stat.ForeColor=r==0?Color.LightGreen:Color.OrangeRed;
+                stat.Text=(r==0?"Playing: ":"FMOD error "+r+": ")+it.Name+" ("+(it.LengthMs/1000.0).ToString("0.0")+"s)";
+                Log("SOUND PLAY "+it.Bank+"/"+it.Name+" len="+it.LengthMs+"ms res="+r);
+            };
+            bankCombo.SelectedIndexChanged+=(ss,e)=>{
+                if(loading || bankCombo.SelectedIndex<0) return;
+                loading=true; string bp=bankFiles[bankCombo.SelectedIndex]; stat.ForeColor=Color.Gainsboro; stat.Text="Loading "+Path.GetFileName(bp)+"..."; dlg.Cursor=Cursors.WaitCursor; Application.DoEvents();
+                try{ string err; allItems=qcSounds.LoadBank(bp,cacheDir,out err); if(!string.IsNullOrEmpty(err)) stat.Text="Load warning: "+err; refresh(); if(viewItems.Count>0) list.SelectedIndex=0; stat.ForeColor=Color.Gainsboro; if(qcSounds.Ready) stat.Text="Loaded "+allItems.Count+" sounds from "+Path.GetFileName(bp); Log("SOUND BANK "+Path.GetFileName(bp)+" items="+allItems.Count+" err="+err); }
+                catch(Exception ex){ stat.Text="Error: "+ex.Message; }
+                finally{ loading=false; dlg.Cursor=Cursors.Default; }
+            };
+            searchBox.TextChanged+=(ss,e)=>refresh();
+            btnPlay.Click+=(ss,e)=>playSelected();
+            btnStop.Click+=(ss,e)=>{ qcSounds.Stop(); stat.ForeColor=Color.Gainsboro; stat.Text="Stopped"; };
+            btnCopy.Click+=(ss,e)=>{ int i=list.SelectedIndex; if(i>=0 && i<viewItems.Count){ try{ Clipboard.SetText(viewItems[i].Name); stat.Text="Copied: "+viewItems[i].Name; }catch{} } };
+            list.DoubleClick+=(ss,e)=>playSelected();
+            dlg.FormClosed+=(ss,e)=>{ try{ qcSounds.Stop(); qcSounds.ReleaseBank(); }catch{} };
+            if(bankFiles.Count>0) bankCombo.SelectedIndex=0;
+            dlg.ShowDialog(this);
+        }catch(Exception ex){ Log("SOUND UI ERR "+ex.Message); MessageBox.Show(ex.Message,"QC Sounds"); }
+    }
+    void RunSoundTestCli(string bank){
+        try{
+            var lib=new QcSoundLib(); bool ok=lib.Init(exeDir); Log("SOUNDTEST init="+ok+" err="+lib.Error+" dll="+lib.DllPath);
+            if(!ok) return;
+            string dir=Path.Combine(QcRootDir(),"[sound]","desktop");
+            var banks=new List<string>(); if(bank=="all"){ banks.Add("qk_weapon.bank"); banks.Add("qk_vo.bank"); banks.Add("qk_characters.bank"); banks.Add("qk_vo_announcer_ru.bank"); } else banks.Add(bank);
+            foreach(var b in banks){
+                string path=Path.Combine(dir,b); string err="";
+                var items=lib.LoadBank(path,Path.Combine(Path.GetTempPath(),"qlive-modelviewer","qc-fsb"),out err);
+                Log("SOUNDTEST BANK "+b+" items="+items.Count+" err="+err+" first="+(items.Count>0?items[0].Name:"-"));
+                if(items.Count>0){ int r=lib.Play(items[0]); Log("SOUNDTEST PLAY "+items[0].Name+" res="+r); System.Threading.Thread.Sleep(250); lib.Stop(); }
+            }
+            lib.Stop(); lib.ReleaseBank();
+        }catch(Exception ex){ Log("SOUNDTEST EX "+ex.Message); }
     }
     void ShowBatchQlDialog(){
         try{

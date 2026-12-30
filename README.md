@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.1.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators and weapon animation clip browser.
+**Version 1.2.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators, weapon animation clip browser and original QC sound/voice playback browser.
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -12,6 +12,7 @@
 - QL Skins panel: lists and applies game `.skin` variants per part (default, blue, red, bright, sport, etc.) with original RGB colours.
 - Full QC animation library + clip panel: all original Morpheme clips for 17 champions (175–211 clips each; menu, movement, crouch/jump/land, abilities, taunts, weapon handling) and all TPL-baked weapon clips (shoot, muzzle, QD_*, reload, barrel, zoom, empty).
 - Original QC weapon locators: fire origin from `muzzle_tip`/`tip_muzzle`/`tip_mzl`/`tip`/`tip1..3`, shell ejection from `shells`/`shells_l`/`shells_r`, glow point from `tip_light`/`tip_charge`.
+- Original QC sound & voice browser: extracts embedded FSB5 data from `D:\QC\[sound]\desktop\*.bank` and plays real game audio (weapon sounds, champion VO, announcer localizations, SFX, map ambience) through local `fmod.dll` (FMOD5 C API); searchable list with play/stop/copy.
 - QL Animations panel: parses `animation.cfg`, lists all `BOTH_*` / `TORSO_*` / `LEGS_*` clips, plays with the game FPS/loop rules, remaps lower.md3 frames over the skipped torso-only frames, and separates torso/legs tracks.
 - Correct model assembly: LOD0 selection, authored block-bounds placement, `fileWorld` animation bind matrices, handedness-safe winding.
 - Crease-aware smooth normals, normal/specular/emissive maps, forward/side lighting.
