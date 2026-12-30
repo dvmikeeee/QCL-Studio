@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.12.0")]
-[assembly: AssemblyFileVersion("1.0.12.0")]
-[assembly: AssemblyInformationalVersion("1.0.12")]
+[assembly: AssemblyVersion("1.0.13.0")]
+[assembly: AssemblyFileVersion("1.0.13.0")]
+[assembly: AssemblyInformationalVersion("1.0.13")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.12";
+    public const string AppVersion = "1.0.13";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -437,6 +437,7 @@ class ViewerForm : Form, IMessageFilter {
             " - Correct assembly: LOD0 selection, authored block-bound placement, animation bind matrices, winding.\r\n" +
             " - Smooth crease-aware normals, normal/specular/emissive maps, studio lighting.\r\n" +
             " - Character rules: hair/feather/plume surfaces alpha-cutout (not forced opaque); QL players/rigged characters 1.5x game-style lighting; full-detail hands/fingers preserved for animated players.\r\n" +
+            " - Original Quake Live players (26 from pak00.pk3): raw MD3 V-flip UV correction, hide l_board hoverboard unless riding, PNG/JPG/TGA (RLE) texture loading, skin token-order and default-skin fallback.\r\n" +
             " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
             " - Accurate fire origins from QL tag_flash/tag_weapon (MD3) and normalized QL offsets (QCM1).\r\n" +
             " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
@@ -1808,31 +1809,51 @@ class ViewerForm : Form, IMessageFilter {
         int f=cfg; if(q.Skip>0 && cfg>=q.LegsStart) f=cfg-q.Skip;
         return Math.Max(0,Math.Min(q.Lower.FrameCount-1,f));
     }
+    uint LoadQlSurfaceTexture(QlPlayerState qp, Surface srf, string refPath, out string texName){
+        texName = Path.GetFileNameWithoutExtension((refPath??"").Replace('\\','/'));
+        if(string.IsNullOrEmpty(texName)) return 0;
+        string tpath=FindQlTextureFlexible(qp.Dir, refPath, srf.Name);
+        if(tpath==null) return 0;
+        return srf.IsHair ? LoadTexture(tpath) : LoadTextureOpaque(tpath);
+    }
     void ApplyQlPlayerSkin(string skin){
         var qp=qlPlayer; if(qp==null || model==null || string.IsNullOrEmpty(skin)) return;
-        int applied=0;
+        int applied=0, missing=0;
+        var defMaps=new Dictionary<string,Dictionary<string,string>>();
+        foreach(var role0 in new[]{"lower","upper","head"}){
+            var dp=FindQlPlayerSkinFile(qp,role0,"default");
+            defMaps[role0]=(dp!=null)?ParseQlSkinMap(dp):new Dictionary<string,string>();
+        }
         foreach(var role in new[]{"lower","upper","head"}){
             int roleId=role=="lower"?0:(role=="upper"?1:2);
-            var skinPath=FindQlPlayerSkinFile(qp,role,skin); if(string.IsNullOrEmpty(skinPath)) continue;
-            var map=ParseQlSkinMap(skinPath);
+            var skinPath=FindQlPlayerSkinFile(qp,role,skin);
+            var map=string.IsNullOrEmpty(skinPath)?new Dictionary<string,string>():ParseQlSkinMap(skinPath);
             foreach(var srf in model.Surfaces){
                 if(srf.PartRole!=roleId) continue;
                 string v=null; var key=srf.Name??"";
-                if(!map.TryGetValue(key,out v)) map.TryGetValue(Path.GetFileNameWithoutExtension(key),out v);
-                if(v==null) { var sh=srf.TexName??""; if(sh.Length>0) map.TryGetValue(sh,out v); }
-                if(v==null) continue;
-                var clean=v.Replace('\\','/');
-                var texName=Path.GetFileNameWithoutExtension(clean);
-                string tpath=FindQlTexturePath(qp.Dir, clean);
-                uint id=(tpath!=null)?(srf.IsHair?LoadTexture(tpath):LoadTextureOpaque(tpath)):TryLoadTexture(qp.Dir, texName, texName);
-                if(id!=0){ srf.TexId=id; srf.TexName=texName; srf.OriginalTexId=id; srf.OriginalTexName=texName; srf.NormalId=0; applied++; }
+                map.TryGetValue(key,out v);
+                if(v==null && !map.TryGetValue(Path.GetFileNameWithoutExtension(key),out v)) v=null;
+                if(v==null) { var sh=srf.TexName??""; if(sh.Length>0 && map.TryGetValue(sh,out v)){} else v=null; }
+                uint id=0; string texName="";
+                if(v!=null){ id=LoadQlSurfaceTexture(qp,srf,v,out texName); if(id==0) Log("QL TEX FALLBACK "+qp.Name+" "+key+" ref="+v); }
+                if(id==0){
+                    var dm=defMaps[role]; string dv=null;
+                    if(!dm.TryGetValue(key,out dv)) dm.TryGetValue(Path.GetFileNameWithoutExtension(key),out dv);
+                    if(dv!=null) id=LoadQlSurfaceTexture(qp,srf,dv,out texName);
+                }
+                if(id==0){ id=LoadQlSurfaceTexture(qp,srf,key,out texName); }
+                if(id!=0){
+                    srf.TexId=id; srf.TexName=texName; srf.OriginalTexId=id; srf.OriginalTexName=texName; srf.NormalId=0; applied++;
+                } else {
+                    srf.TexId=0; missing++; Log("QL TEX MISS "+qp.Name+" surf="+key+" skin="+skin);
+                }
             }
         }
         qp.CurrentSkin=skin;
         FillDetails();
         glHost.Invalidate();
         SetStatus("QL skin: "+skin+" ("+applied+" surfaces)");
-        Log("QL SKIN "+qp.Name+" skin="+skin+" applied="+applied);
+        Log("QL SKIN "+qp.Name+" skin="+skin+" applied="+applied+" missing="+missing);
     }
     void RefreshQlPlayerSkins(){
         try{
@@ -1945,11 +1966,17 @@ class ViewerForm : Form, IMessageFilter {
     }
     Model LoadQlPlayerModel(string dir, out QlPlayerState qp){
         var q=new QlPlayerState{Active=true, Dir=Path.GetFullPath(dir), Name=Path.GetFileName(Path.GetFullPath(dir).TrimEnd('\\','/'))};
-        var lm=LoadMd3(Path.Combine(q.Dir,"lower.md3"));
-        var um=LoadMd3(Path.Combine(q.Dir,"upper.md3"));
-        var hm=LoadMd3(Path.Combine(q.Dir,"head.md3"));
+        bool rawQl=IsRawQlMd3Path(Path.Combine(q.Dir,"lower.md3")) || IsRawQlMd3Path(Path.Combine(q.Dir,"head.md3"));
+        var lm=LoadMd3(Path.Combine(q.Dir,"lower.md3"), rawQl);
+        var um=LoadMd3(Path.Combine(q.Dir,"upper.md3"), rawQl);
+        var hm=LoadMd3(Path.Combine(q.Dir,"head.md3"), rawQl);
         bool worldAligned=(hm.MinZ > lm.MaxZ - 2f && um.MaxZ > lm.MaxZ - 2f);
         ConvertQlPartToYUp(lm); ConvertQlPartToYUp(um); ConvertQlPartToYUp(hm);
+        if(rawQl){
+            foreach(var part in new[]{lm,um,hm}) foreach(var s in part.Surfaces){
+                if(System.Text.RegularExpressions.Regex.IsMatch((s.Name??"")+" "+(s.TexName??""), @"(^|[^a-z])l_board([^a-z]|$)|hoverboard", System.Text.RegularExpressions.RegexOptions.IgnoreCase)){ s.Visible=false; s.Hoverboard=true; }
+            }
+        }
         q.Lower=lm; q.Upper=um; q.Head=hm; q.UseTags=!worldAligned;
         ParseQlAnimationCfg(q);
         BuildQlPlayerSkins(q);
@@ -1980,7 +2007,7 @@ class ViewerForm : Form, IMessageFilter {
             loadPath = ConvertTplToQcm1(path);
             ext = ".qcm1";
         }
-        Model m = ext==".qcm1" ? LoadQcm1(loadPath) : LoadMd3(loadPath);
+        Model m = ext==".qcm1" ? LoadQcm1(loadPath) : LoadMd3(loadPath, IsRawQlMd3Path(loadPath));
         m.Name = Path.GetFileNameWithoutExtension(path); m.Path = path;
         lastFxRemoved=0;
         if(System.Text.RegularExpressions.Regex.IsMatch(m.Name??"","^wpn_",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
@@ -2415,7 +2442,17 @@ class ViewerForm : Form, IMessageFilter {
     static uint U32(byte[] b,int o){ return BitConverter.ToUInt32(b,o); }
     static short I16(byte[] b,int o){ return BitConverter.ToInt16(b,o); }
     static float F32(byte[] b,int o){ return BitConverter.ToSingle(b,o); }
-    Model LoadMd3(string path){
+    bool IsRawQlMd3Path(string path){
+        try{
+            string low=path.ToLowerInvariant();
+            if(low.Contains("\\ql-original\\") || low.Contains("/ql-original/") || low.Contains("\\models\\players\\") || low.Contains("/models/players/")) return true;
+            string dir=Path.GetDirectoryName(path); if(string.IsNullOrEmpty(dir)) return false;
+            foreach(var f in new[]{"head_1.md3","upper_1.md3","lower_1.md3"}) if(File.Exists(Path.Combine(dir,f))) return true;
+            foreach(var sk in Directory.GetFiles(dir,"*.skin")){ try{ var t=File.ReadAllText(sk).ToLowerInvariant(); if(t.Contains("models/players/") || t.Contains("models\\players\\")) return true; }catch{} }
+        }catch{}
+        return false;
+    }
+    Model LoadMd3(string path, bool flipV=false){
         var b=File.ReadAllBytes(path);
         if(b.Length < 108) throw new Exception("MD3 too small");
         if(Encoding.ASCII.GetString(b,0,4)!="IDP3") throw new Exception("Not MD3: " + Encoding.ASCII.GetString(b,0,4));
@@ -2455,7 +2492,7 @@ class ViewerForm : Form, IMessageFilter {
                     float z = I16(b,vo+4) / 64f;
                     frameVerts[i]=new float[]{ x, y, z };
                     if(f==0){
-                        if(st+8 <= b.Length) srf.UVs.Add(new[]{ F32(b,st), F32(b,st+4) });
+                        if(st+8 <= b.Length) srf.UVs.Add(new[]{ F32(b,st), flipV ? (1f-F32(b,st+4)) : F32(b,st+4) });
                         else srf.UVs.Add(new[]{0f,0f});
                     }
                 }
@@ -2983,14 +3020,16 @@ class ViewerForm : Form, IMessageFilter {
             var baseName=Path.GetFileNameWithoutExtension(rel);
             var cands=new List<string>();
             if(Path.IsPathRooted(rel)) cands.Add(rel);
-            cands.Add(Path.Combine(dir, rel.Replace('/','\\')));
+            // Prefer decodable PNG/JPG next to the model even when the skin references .tga.
             foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}){
                 cands.Add(Path.Combine(dir, baseName+e));
                 cands.Add(Path.Combine(dir, "textures", baseName+e));
             }
+            cands.Add(Path.Combine(dir, rel.Replace('/','\\')));
             try{
                 var d=new DirectoryInfo(dir);
                 for(int i=0;i<5 && d!=null;i++){
+                    foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}) cands.Add(Path.Combine(d.FullName, baseName+e));
                     cands.Add(Path.Combine(d.FullName, rel.Replace('/','\\')));
                     var noext=Path.Combine(d.FullName, rel.Replace('/','\\'));
                     foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}) cands.Add(Path.ChangeExtension(noext,e));
@@ -3001,9 +3040,84 @@ class ViewerForm : Form, IMessageFilter {
         }catch{}
         return null;
     }
+    string FindQlTextureFlexible(string dir,string refPath,string surfaceName){
+        string p=FindQlTexturePath(dir,refPath); if(p!=null) return p;
+        try{
+            string baseName=Path.GetFileNameWithoutExtension((refPath??"").Replace('\\','/'));
+            var toks=new List<string>(baseName.Split('_'));
+            var cands=new List<string>();
+            for(int i=1;i<toks.Count;i++){
+                if(System.Text.RegularExpressions.Regex.IsMatch(toks[i],@"^(blue|red|bright|sport|green|yellow)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
+                    var l=new List<string>(toks); var c=l[i]; l.RemoveAt(i); l.Add(c); cands.Add(string.Join("_",l));
+                }
+            }
+            foreach(var c in cands) foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}){
+                var q=Path.Combine(dir, c+e); if(File.Exists(q)) return q;
+            }
+        }catch{}
+        return null;
+    }
+    static bool TryDecodeTga(string path,out int w,out int h,out byte[] rgba){
+        w=0; h=0; rgba=null;
+        try{
+            var b=File.ReadAllBytes(path); if(b.Length<18) return false;
+            int idLen=b[0], cmapType=b[1], imgType=b[2];
+            int width=b[12]|(b[13]<<8), height=b[14]|(b[15]<<8);
+            int bpp=b[16], desc=b[17];
+            if(width<=0 || height<=0 || cmapType!=0 || (imgType!=2 && imgType!=10) || (bpp!=24 && bpp!=32)) return false;
+            int bytesPP=bpp/8, off=18+idLen, np=width*height;
+            var pix=new byte[np*4]; int oi=0;
+            if(imgType==2){
+                if(off+np*bytesPP>b.Length) return false;
+                for(int i=0;i<np;i++){
+                    int si=off+i*bytesPP; byte bb=b[si], gg=b[si+1], rr=b[si+2], aa=bytesPP==4?b[si+3]:(byte)255;
+                    pix[oi++]=rr; pix[oi++]=gg; pix[oi++]=bb; pix[oi++]=aa;
+                }
+            } else {
+                int i=0;
+                while(i<np){
+                    if(off>=b.Length) return false;
+                    int hdr=b[off++]; int cnt=(hdr&0x7f)+1;
+                    if((hdr&0x80)!=0){
+                        if(off+bytesPP>b.Length) return false;
+                        byte bb=b[off], gg=b[off+1], rr=b[off+2], aa=bytesPP==4?b[off+3]:(byte)255; off+=bytesPP;
+                        for(int k=0;k<cnt && i<np;k++){ pix[oi++]=rr; pix[oi++]=gg; pix[oi++]=bb; pix[oi++]=aa; i++; }
+                    } else {
+                        for(int k=0;k<cnt && i<np;k++){
+                            if(off+bytesPP>b.Length) return false;
+                            byte bb=b[off], gg=b[off+1], rr=b[off+2], aa=bytesPP==4?b[off+3]:(byte)255; off+=bytesPP;
+                            pix[oi++]=rr; pix[oi++]=gg; pix[oi++]=bb; pix[oi++]=aa; i++;
+                        }
+                    }
+                }
+            }
+            bool topDown=(desc&0x20)!=0; rgba=new byte[np*4];
+            if(topDown) Buffer.BlockCopy(pix,0,rgba,0,pix.Length);
+            else { int row=width*4; for(int y=0;y<height;y++) Buffer.BlockCopy(pix,(height-1-y)*row,rgba,y*row,row); }
+            w=width; h=height; return true;
+        }catch{ return false; }
+    }
+    uint UploadRgbaTopDown(byte[] rgba,int w,int h,bool forceOpaque){
+        int row=w*4; var flipped=new byte[rgba.Length];
+        for(int y=0;y<h;y++){
+            int src=(h-1-y)*row, dst=y*row; Buffer.BlockCopy(rgba,src,flipped,dst,row);
+            if(forceOpaque) for(int x=0;x<w;x++) flipped[dst+x*4+3]=255;
+        }
+        uint[] ids=new uint[1]; GL.glGenTextures(1,ids); uint id=ids[0]; GL.glBindTexture(GL.TEXTURE_2D,id);
+        GL.glTexParameteri(GL.TEXTURE_2D,GL.GENERATE_MIPMAP,1);
+        GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR_MIPMAP_LINEAR);
+        GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR);
+        GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,w,h,0,GL.RGBA,GL.UNSIGNED_BYTE,flipped);
+        return id;
+    }
     uint LoadTextureOpaque(string path){ try{
         string cacheKey = "opaque|" + Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks;
         uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ texIdPath[cachedId]=path; return cachedId; }
+        if(path.EndsWith(".tga",StringComparison.OrdinalIgnoreCase)){
+            int tw,th; byte[] trgba; if(TryDecodeTga(path,out tw,out th,out trgba)){
+                uint idt=UploadRgbaTopDown(trgba,tw,th,true); texCache[cacheKey]=idt; texIdPath[idt]=path; Log("TEX(tga) "+path+" -> "+idt); return idt;
+            }
+        }
         using(var bmp0=new Bitmap(path)){
             int w=bmp0.Width, h=bmp0.Height;
             using(var bmp=bmp0.Clone(new Rectangle(0,0,w,h), PixelFormat.Format32bppArgb)){
@@ -3024,7 +3138,13 @@ class ViewerForm : Form, IMessageFilter {
             }
         }
     }catch(Exception ex){ Log("TEX OPAQUE ERR "+path+" "+ex.Message); return 0; } }
-    uint LoadTexture(string path){ try{ string cacheKey = Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks; uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ Log("TEX CACHE "+path+" -> "+cachedId); texIdPath[cachedId]=path; return cachedId; } using(var bmp0=new Bitmap(path)){ using(var bmp=new Bitmap(bmp0.Width,bmp0.Height,PixelFormat.Format32bppArgb)){ using(var g=Graphics.FromImage(bmp)) g.DrawImage(bmp0,0,0,bmp0.Width,bmp0.Height); var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
+    uint LoadTexture(string path){ try{ string cacheKey = Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks; uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ Log("TEX CACHE "+path+" -> "+cachedId); texIdPath[cachedId]=path; return cachedId; }
+        if(path.EndsWith(".tga",StringComparison.OrdinalIgnoreCase)){
+            int tw,th; byte[] trgba; if(TryDecodeTga(path,out tw,out th,out trgba)){
+                uint idt=UploadRgbaTopDown(trgba,tw,th,false); texCache[cacheKey]=idt; texIdPath[idt]=path; Log("TEX(tga) "+path+" -> "+idt); return idt;
+            }
+        }
+        using(var bmp0=new Bitmap(path)){ using(var bmp=new Bitmap(bmp0.Width,bmp0.Height,PixelFormat.Format32bppArgb)){ using(var g=Graphics.FromImage(bmp)) g.DrawImage(bmp0,0,0,bmp0.Width,bmp0.Height); var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
         // BGRA->RGBA and flip vertically for OpenGL
         int w=bmp.Width, h=bmp.Height, row=w*4;
         var flipped=new byte[bytes.Length];

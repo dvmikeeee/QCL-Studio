@@ -3,6 +3,24 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.13] - 2026-12-30
+
+### Fixed
+
+- Original Quake Live player textures (Hunter, Anarki and all 26 QL players) now render with correct orientation: raw QL MD3 UV V-coordinate is flipped for original assets only, fixing vertically mirrored/mismatched textures.
+- Hide `l_board` hoverboard deck surface in raw QL players by default (was covering Anarki's legs with a white/black board).
+- Added native TGA texture decoding (uncompressed/RLE 24/32-bit) and PNG/JPG preference, fixing TGA-only QL textures (e.g. James).
+- QL skin texture resolution: case-insensitive PNG/JPG/JPEG/TGA lookup, token-order fallback (`sport_blue_g` → `sport_g_blue`), default-skin fallback for missing textures; missing surfaces clear texture instead of keeping stale one.
+
+### Added
+
+- `scripts/build-ql-original-players.mjs`: clean extraction/rebuild of all 26 original QL players from `pak00.pk3` (1757 files including LOD MD3s, all skins/icons/textures, animation.cfg) + audit reports `reports/QL_ORIGINAL_PLAYERS_BUILD.json/.tsv`.
+
+### Changed
+
+- Conversion rules updated with original QL UV orientation, hoverboard hiding, TGA/skin fallback and full original player layout.
+- Version metadata updated to 1.0.13.
+
 ## [1.0.12] - 2026-12-30
 
 ### Added
