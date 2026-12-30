@@ -3,6 +3,17 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.14] - 2026-12-30
+
+### Added
+
+- Donate button in the bottom-right corner (status bar) and in Help -> Description/About dialogs; opens `https://www.donationalerts.com/r/mijkeeee`.
+- Donations note in the in-app description and README: donations are optional and support the site `https://qlivers.ru/` and QCL Studio development.
+
+### Changed
+
+- Version metadata updated to 1.0.14.
+
 ## [1.0.13] - 2026-12-30
 
 ### Fixed

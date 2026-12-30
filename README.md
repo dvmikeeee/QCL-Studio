@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.0.13** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations.
+**Version 1.0.14** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations.
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -55,6 +55,14 @@ Or manually:
 5. **Tools → Batch convert → QL MD3…** builds a QL MD3 library from a QCM1 folder or archive.
 
 Supported CLI flags include `--audit <dir>`, `--shots <dir>`, `--auditout <tsv>`, `--dist`, `--yaw`, `--pitch`, `--anim`, `--animframe`, `--accessory`, `--nocompanion`, and for Quake Live players `--qlskin <name>`, `--qlanim <clip>`, `--qlframe <n>`. A player folder can be passed as the first argument (for example `ql-md3-pack\players\anarki`).
+
+## Donations (optional)
+
+Donations are completely optional. Funds go to supporting the site **https://qlivers.ru/** and the development of **QCL Studio**:
+
+https://www.donationalerts.com/r/mijkeeee
+
+In the app, use the **♥ Donate** button in the bottom-right corner (status bar) or in **Help → Description... / About us...**.
 
 ## Versioning
 

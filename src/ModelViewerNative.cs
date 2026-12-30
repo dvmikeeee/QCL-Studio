@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.13.0")]
-[assembly: AssemblyFileVersion("1.0.13.0")]
-[assembly: AssemblyInformationalVersion("1.0.13")]
+[assembly: AssemblyVersion("1.0.14.0")]
+[assembly: AssemblyFileVersion("1.0.14.0")]
+[assembly: AssemblyInformationalVersion("1.0.14")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,15 +347,17 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.13";
+    public const string AppVersion = "1.0.14";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
     public const string AppOrigin = "https://github.com/dvmikeeee/QCL-Studio";
+    public const string AppSiteUrl = "https://qlivers.ru/";
+    public const string AppDonateUrl = "https://www.donationalerts.com/r/mijkeeee";
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
-    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel;
+    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel; ToolStripButton donateButton;
     Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false;
     QlPlayerState qlPlayer=null; string startupQlSkin="", startupQlAnim=""; float startupQlFrame=-1f; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
     string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
@@ -443,6 +445,10 @@ class ViewerForm : Form, IMessageFilter {
             " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
             " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX). CLI: --batchql [--batchout dir] [--keepfx].\r\n" +
             " - CLI audit mode (--audit, --shots, --auditout) for automated checks and screenshots.\r\n\r\n" +
+            "ДОНАТЫ / DONATIONS (по желанию / optional)\r\n" +
+            " Донаты добровольные и по желанию. Средства идут на поддержку сайта https://qlivers.ru/ и развитие приложения QCL Studio.\r\n" +
+            " Donations are optional; funds support https://qlivers.ru/ and QCL Studio development.\r\n" +
+            " Donate: https://www.donationalerts.com/r/mijkeeee\r\n\r\n" +
             "QUICK START\r\n" +
             " Open File -> Open MD3/QCM1... or File -> Open folder..., pick a model, then orbit with left mouse drag, pan with middle drag/Shift, zoom with wheel. F12 saves an annotated screenshot. Batch conversion is in Tools -> Batch convert -> QL MD3...\r\n\r\n" +
             "VERSIONING\r\n" +
@@ -463,7 +469,8 @@ class ViewerForm : Form, IMessageFilter {
             " Any use, copy, modification, fork or distribution must retain LICENSE and NOTICE, credit the original author mijkeeee, and include a link to the original repository above.\r\n" +
             " Commercial use is prohibited without prior written permission from the copyright holder.\r\n\r\n" +
             "CONTRIBUTIONS AND FEEDBACK\r\n" +
-            " Improvement proposals, fixes and new feature ideas are welcome: open an issue or pull request in the original repository, or contact the author there.\r\n\r\n" +
+            " Improvement proposals, fixes and new feature ideas are welcome: open an issue or pull request in the original repository, or contact the author there.\r\n" +
+            " Donations are optional: https://www.donationalerts.com/r/mijkeeee (supports https://qlivers.ru/ and QCL Studio).\r\n\r\n" +
             "LEGAL NOTICE\r\n" +
             " This is an unofficial fan tool and is not affiliated with, sponsored by or endorsed by id Software, Bethesda Softworks, ZeniMax Media or any game publisher. Quake Champions, Quake Live, Quake and all related names/assets are the property of their respective owners. No game assets are included in this application or repository; the viewer reads assets from the user's own local game installation.";
         var aboutBox = new TextBox{Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, WordWrap=true, Left=0, Top=0, Width=638, Height=365, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.None, Font=new Font("Consolas",9f), Text=aboutText};
@@ -476,8 +483,10 @@ class ViewerForm : Form, IMessageFilter {
         btnGit.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppOrigin){UseShellExecute=true}); } catch {} };
         var btnCopy = new Button{Text="Copy link", Left=160, Top=538, Width=100, Height=30, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro};
         btnCopy.Click += (s,e) => { try { Clipboard.SetText(AppOrigin); SetStatus("Copied: " + AppOrigin); } catch {} };
+        var btnDonate = new Button{Text="♥ Donate", Left=270, Top=538, Width=120, Height=30, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(78,52,38), ForeColor=Color.FromArgb(255,214,120)};
+        btnDonate.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppDonateUrl){UseShellExecute=true}); SetStatus("Donate: " + AppDonateUrl); } catch {} };
         var btnClose = new Button{Text="Close", Left=556, Top=538, Width=110, Height=30, DialogResult=DialogResult.OK, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro};
-        dlg.Controls.AddRange(new Control[]{title, subtitle, tabs, btnGit, btnCopy, btnClose});
+        dlg.Controls.AddRange(new Control[]{title, subtitle, tabs, btnGit, btnCopy, btnDonate, btnClose});
         dlg.AcceptButton=btnClose; dlg.CancelButton=btnClose;
         dlg.ShowDialog(this);
     }
@@ -499,7 +508,11 @@ class ViewerForm : Form, IMessageFilter {
         about.Click += (s,e) => ShowAppInfo("about");
         help.DropDownItems.Add(descItem); help.DropDownItems.Add(about);
         Controls.Add(menu); MainMenuStrip=menu;
-        status=new StatusStrip(); statusLabel=new ToolStripStatusLabel("Ready"); status.Items.Add(statusLabel); Controls.Add(status);
+        status=new StatusStrip();
+        statusLabel=new ToolStripStatusLabel("Ready"){Spring=true, TextAlign=ContentAlignment.MiddleLeft};
+        donateButton=new ToolStripButton("♥ Donate"){Alignment=ToolStripItemAlignment.Right, DisplayStyle=ToolStripItemDisplayStyle.Text, ForeColor=Color.FromArgb(255,214,120), Font=new Font("Segoe UI",9f,FontStyle.Bold), ToolTipText="Donate (optional) — support https://qlivers.ru/ and QCL Studio"};
+        donateButton.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppDonateUrl){UseShellExecute=true}); SetStatus("Donate: " + AppDonateUrl); } catch {} };
+        status.Items.Add(statusLabel); status.Items.Add(donateButton); Controls.Add(status);
         bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
         var logTop = new Panel{Dock=DockStyle.Top, Height=28};
         var lblLog = new Label{Text="Log", ForeColor=Color.Gainsboro, Dock=DockStyle.Left, Width=80};
