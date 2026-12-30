@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.16.0")]
-[assembly: AssemblyFileVersion("1.0.16.0")]
-[assembly: AssemblyInformationalVersion("1.0.16")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.16";
+    public const string AppVersion = "1.1.0";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -358,7 +358,7 @@ class ViewerForm : Form, IMessageFilter {
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
     MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel, donateLabel;
-    Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false;
+    Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false; Label animTitleLbl, animHintLbl;
     QlPlayerState qlPlayer=null; string startupQlSkin="", startupQlAnim=""; float startupQlFrame=-1f; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
     string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
     Color themeBg = Color.FromArgb(24,28,34);
@@ -383,7 +383,7 @@ class ViewerForm : Form, IMessageFilter {
     bool autoAttack=false; DateTime lastAutoHit=DateTime.MinValue; DateTime lastHit=DateTime.MinValue; DateTime animStart=DateTime.UtcNow; const double HitDuration=0.42;
     // --- per-weapon firing simulation ---
     bool autoFire=false; DateTime nextFire=DateTime.MinValue; DateTime lastShot=DateTime.MinValue; double burstNext=0; int burstLeft=0;
-    int weaponAxis=2; float weaponDir=1f; float[] muzzleLocal=new float[]{0,0,0}; float modelR=1f; float weaponKick=0f;
+    int weaponAxis=2; float weaponDir=1f; float[] muzzleLocal=new float[]{0,0,0}; float[] shellLocal=null, shellLeft=null, shellRight=null, lightLocal=null; float modelR=1f; float weaponKick=0f;
     WProfile wProfile=null;
     List<WFxProj> wProjs=new List<WFxProj>(); List<WFxBeam> wBeams=new List<WFxBeam>(); List<WFxFlash> wFlashes=new List<WFxFlash>(); List<WFxShell> wShells=new List<WFxShell>();
     class WProfile { public string Kind="bullet"; public float Interval=0.25f; public int Burst=1; public float BurstGap=0.07f; public float Speed=4.5f; public float Gravity=0f; public float Size=0.10f; public float R=1f,G=0.82f,B=0.45f; public float Recoil=1.0f; public bool Shells=false; public bool Pump=false; public float Spread=0.04f; public float Life=0.65f; public float TrailSize=0.09f; public string Model=""; public float ModelScale=0.25f; public float Spin=0f; public float Pulse=0f; public float PulseRate=8f; public float Glow=1f; public int Pellets=9; public string Label=""; }
@@ -435,13 +435,16 @@ class ViewerForm : Form, IMessageFilter {
             " - 106 third-person weapons and all 17 champions (head/upper/lower parts).\r\n" +
             " - Champion skins, vanity accessories, companions, hoverboard skins and hair (alpha cutout, wind sway).\r\n" +
             " - Rig/skin animation playback, rest pose, idle/shoot/reload weapon animation.\r\n" +
+            " - Full QC animation library: all original Morpheme clips for 17 champions in a clip panel (menu + gameplay + abilities + taunts).\r\n" +
+            " - Weapon animation clip browser: all TPL-baked clips per weapon (shoot, muzzle, QD_*, reload, barrel, zoom, empty).\r\n" +
             " - Quake Live player assembly (lower/upper/head parts + tags), game skins panel and animation.cfg clip panel (BOTH/TORSO/LEGS tracks).\r\n" +
             " - Correct assembly: LOD0 selection, authored block-bound placement, animation bind matrices, winding.\r\n" +
             " - Smooth crease-aware normals, normal/specular/emissive maps, studio lighting.\r\n" +
             " - Character rules: hair/feather/plume surfaces alpha-cutout (not forced opaque); QL players/rigged characters 1.5x game-style lighting; full-detail hands/fingers preserved for animated players.\r\n" +
             " - Original Quake Live players (26 from pak00.pk3): raw MD3 V-flip UV correction, hide l_board hoverboard unless riding, PNG/JPG/TGA (RLE) texture loading, skin token-order and default-skin fallback.\r\n" +
             " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
-            " - Accurate fire origins from QL tag_flash/tag_weapon (MD3) and normalized QL offsets (QCM1).\r\n" +
+            " - Accurate fire origins from QL tag_flash/tag_weapon (MD3), QCM1 offsets, and original QC TPL locators (muzzle_tip/tip/tip_muzzle/tip1..3).\r\n" +
+            " - Original QC locator data for shell ejection (shells/shells_l/shells_r) and tip light/charge FX points.\r\n" +
             " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
             " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX). CLI: --batchql [--batchout dir] [--keepfx].\r\n" +
             " - CLI audit mode (--audit, --shots, --auditout) for automated checks and screenshots.\r\n\r\n" +
@@ -714,18 +717,18 @@ class ViewerForm : Form, IMessageFilter {
         accessoriesPanel.Controls.Add(accessoriesList); accessoriesPanel.Controls.Add(accHint); accessoriesPanel.Controls.Add(accTitle);
         accessoriesPanel.Controls.SetChildIndex(accessoriesList,0); accessoriesPanel.Controls.SetChildIndex(accHint,1); accessoriesPanel.Controls.SetChildIndex(accTitle,2);
 
-        // Animations panel (Quake Live player animation.cfg clips)
+        // Animations panel (Quake Live player / QC champion / baked weapon clips)
         animPanel = new Panel{Width=320, Height=260, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle, Visible=false};
         var animTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
-        var animTitleLbl = new Label{Text="  Animations (Quake Live)", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        animTitleLbl = new Label{Text="  Animations (Quake Live)", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
         animTitle.Controls.Add(animTitleLbl);
         animList = new ListBox{Dock=DockStyle.Fill, IntegralHeight=false, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
-        animList.SelectedIndexChanged += (ss,e)=>{ if(fillingAnimList || qlPlayer==null) return; int i=animList.SelectedIndex; if(i>=0 && i<qlPlayer.Clips.Count) PlayQlClip(qlPlayer.Clips[i], true); };
-        animList.DoubleClick += (ss,e)=>{ if(fillingAnimList || qlPlayer==null) return; int i=animList.SelectedIndex; if(i>=0 && i<qlPlayer.Clips.Count) PlayQlClip(qlPlayer.Clips[i], true); };
+        animList.SelectedIndexChanged += (ss,e)=>{ PlayAnimListSelection(); };
+        animList.DoubleClick += (ss,e)=>{ PlayAnimListSelection(); };
         AttachCopyMenu(animList);
-        var animHint = new Label{Text="Click clip to play (game animation.cfg)", Dock=DockStyle.Top, Height=18, ForeColor=Color.DarkGray};
-        animPanel.Controls.Add(animList); animPanel.Controls.Add(animHint); animPanel.Controls.Add(animTitle);
-        animPanel.Controls.SetChildIndex(animList,0); animPanel.Controls.SetChildIndex(animHint,1); animPanel.Controls.SetChildIndex(animTitle,2);
+        animHintLbl = new Label{Text="Click clip to play (game animation.cfg)", Dock=DockStyle.Top, Height=18, ForeColor=Color.DarkGray};
+        animPanel.Controls.Add(animList); animPanel.Controls.Add(animHintLbl); animPanel.Controls.Add(animTitle);
+        animPanel.Controls.SetChildIndex(animList,0); animPanel.Controls.SetChildIndex(animHintLbl,1); animPanel.Controls.SetChildIndex(animTitle,2);
 
         Controls.Add(detailsPanel);
         Controls.Add(bottom);
@@ -1093,16 +1096,25 @@ class ViewerForm : Form, IMessageFilter {
         }
         return "";
     }
+    static string ChampFilePrefix(string token){
+        switch((token??"").ToLowerInvariant()){
+            case "anarki": return "ANARKI"; case "athena": return "ATHENA"; case "bj_blazkovicz": return "BJ_BLAZKOVICZ";
+            case "clutch": return "CLUTCH"; case "doom_marine": return "DOOM"; case "engineer": return "ENGINEER";
+            case "hell_knight": return "HELL_KNIGHT"; case "keel": return "KEEL"; case "nyx": return "NYX";
+            case "ranger": return "RANGER"; case "scalebearer": return "SCALEBEARER"; case "slash": return "SLASH";
+            case "sorlag": return "SORLAG"; case "strogg_infiltrator": return "STROGG"; case "unholy_paladin": return "PALADIN";
+            case "visor": return "VISOR"; case "wrack": return "WRACK"; default: return (token??"").ToUpperInvariant();
+        }
+    }
     void RefreshChampionSkins(string modelPath){
         try{
             if(qlPlayer!=null){ RefreshQlPlayerSkins(); RefreshQlPlayerAnimPanel(); return; }
-            if(animPanel!=null){ animPanel.Visible=false; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=false; }
             if(skinsList==null) return;
             skinsList.Items.Clear();
             var baseName = model!=null ? (model.Name ?? Path.GetFileNameWithoutExtension(modelPath)) : Path.GetFileNameWithoutExtension(modelPath);
             var token = ChampionToken(baseName);
             bool isChampion = !string.IsNullOrEmpty(token) && (baseName.ToLowerInvariant().StartsWith("cc_") || baseName.ToLowerInvariant().StartsWith("mm_") || baseName.ToLowerInvariant().StartsWith("ch_"));
-            if(!isChampion){ RefreshWeaponSkins(modelPath); return; }
+            if(!isChampion){ RefreshWeaponSkins(modelPath); RefreshWeaponAnimPanel(); return; }
             if(miSkinsMenu!=null) miSkinsMenu.Checked=true;
             if(skinsPanel!=null) { skinsPanel.Visible=true; skinsPanel.BringToFront(); }
 
@@ -1148,6 +1160,7 @@ class ViewerForm : Form, IMessageFilter {
             if(skinsList.Items.Count==0) add("(no skins found for " + token + ")");
 
             Log("SKINS " + token + ": " + skinsList.Items.Count);
+            RefreshQcChampAnimPanel();
         }catch(Exception ex){ Log("SKINS ERR "+ex.Message); }
     }
     float[] wColorA = new float[]{0.16f,0.45f,0.95f};
@@ -1900,11 +1913,62 @@ class ViewerForm : Form, IMessageFilter {
                 if(qlPlayer.CurrentClip!=null && ReferenceEquals(c, qlPlayer.CurrentClip)) sel=i;
             }
             if(sel<0 && qlPlayer.CurrentClip!=null) sel=qlPlayer.Clips.IndexOf(qlPlayer.CurrentClip);
+            if(animTitleLbl!=null) animTitleLbl.Text="  Animations (Quake Live)";
+            if(animHintLbl!=null) animHintLbl.Text="Click clip to play (game animation.cfg)";
             if(sel>=0) animList.SelectedIndex=sel;
             animPanel.Visible=true; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=true;
             animPanel.BringToFront();
             fillingAnimList=false;
         }catch(Exception ex){ fillingAnimList=false; Log("QL ANIM PANEL ERR "+ex.Message); }
+    }
+    void PlayAnimListSelection(){
+        try{
+            if(fillingAnimList || animList==null) return;
+            int i=animList.SelectedIndex; if(i<0) return;
+            if(qlPlayer!=null){ if(i<qlPlayer.Clips.Count) PlayQlClip(qlPlayer.Clips[i], true); return; }
+            if(champAnim && champEntries!=null){ if(i<champEntries.Count){ PlayChampClipFile(champEntries[i].File,true); Log("QC ANIM UI "+champEntries[i].File); } return; }
+            if(animCur!=null && model!=null && i<animCur.Clips.Count){
+                var c=animCur.Clips[i]; StartClip(c,true,"custom"); animPlaying=true; if(btnAnimPlay!=null) btnAnimPlay.Text="Pause"; EnsureAnimUpdated(); UpdateAnimLabel(); Log("WEAPON ANIM UI "+c.Name+" dur="+c.Time.ToString("0.###")); glHost.Invalidate();
+            }
+        }catch(Exception ex){ Log("ANIM LIST ERR "+ex.Message); }
+    }
+    void RefreshQcChampAnimPanel(){
+        try{
+            if(animPanel==null || animList==null) return;
+            if(!champAnim || champEntries==null || champEntries.Count==0){ animPanel.Visible=false; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=false; return; }
+            fillingAnimList=true; animList.Items.Clear();
+            int sel=-1;
+            for(int i=0;i<champEntries.Count;i++){
+                var e=champEntries[i];
+                string cat=ChampClipCategory(e);
+                string b=(e.File??"").Replace(".nsa","");
+                animList.Items.Add("["+cat+"] "+b);
+                if(e.File==champClipFile) sel=i;
+            }
+            if(animTitleLbl!=null) animTitleLbl.Text="  Animations (QC "+champToken+")";
+            if(animHintLbl!=null) animHintLbl.Text="Click clip to play ("+champEntries.Count+" original QC clips)";
+            if(sel>=0) animList.SelectedIndex=sel;
+            animPanel.Visible=true; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=true; animPanel.BringToFront();
+            fillingAnimList=false;
+            Log("QC ANIM PANEL "+champToken+" clips="+champEntries.Count);
+        }catch(Exception ex){ fillingAnimList=false; Log("QC ANIM PANEL ERR "+ex.Message); }
+    }
+    void RefreshWeaponAnimPanel(){
+        try{
+            if(animPanel==null || animList==null) return;
+            if(animCur==null || animCur.Clips.Count==0 || (model==null || (model.Rig!=null))){ animPanel.Visible=false; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=false; return; }
+            fillingAnimList=true; animList.Items.Clear(); int sel=-1;
+            for(int i=0;i<animCur.Clips.Count;i++){
+                var c=animCur.Clips[i];
+                animList.Items.Add(c.Name+"   ["+c.Start.ToString("0")+".."+c.End.ToString("0")+"] "+c.Time.ToString("0.###")+"s");
+                if(clipCur!=null && clipCur.Name==c.Name) sel=i;
+            }
+            if(animTitleLbl!=null) animTitleLbl.Text="  Animations (QC weapon: "+animCur.Clips.Count+")";
+            if(animHintLbl!=null) animHintLbl.Text="Click clip to play original QC weapon animation";
+            if(sel>=0) animList.SelectedIndex=sel;
+            animPanel.Visible=true; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=true; animPanel.BringToFront();
+            fillingAnimList=false;
+        }catch(Exception ex){ fillingAnimList=false; Log("WEAPON ANIM PANEL ERR "+ex.Message); }
     }
     void ApplyQlPlayerPose(int lf,int uf,int hf){
         var qp=qlPlayer; if(qp==null || model==null) return;
@@ -3575,9 +3639,13 @@ void main(){
             string cat=ChampClipCategory(e); string u=e.File.ToUpperInvariant();
             if(cat=="idle"){ if(champIdleFile=="" || u.Contains("IDLE_CYCLE")) { if(!(champIdleFile!="" && champIdleFile.ToUpperInvariant().Contains("IDLE_CYCLE"))) champIdleFile=e.File; } }
             if(cat=="move"){ if(champMoveFile=="" || u.Contains("FWD_MOVE")) champMoveFile=e.File; }
-            if(cat=="shoot"){ if(champShootFile=="" || u.Contains("MGUN_SHOOT")) champShootFile=e.File; }
-            if(cat=="jump"){ if(champJumpFile=="" || u.Contains("JUMP_FORWARD")) champJumpFile=e.File; }
+            if(cat=="weapon_shoot" || cat=="shoot" || cat=="attack"){ if(champShootFile=="" || u.StartsWith("MGUN_SHOOT") || u.StartsWith("LAUNH_SHOOT")) champShootFile=e.File; }
+            if(cat=="jump_fall" || cat=="jump"){ if(champJumpFile=="" || u.Contains("JUMP_FORWARD")) champJumpFile=e.File; }
         }
+        string ownPref=ChampFilePrefix(champToken);
+        foreach(var e in entries){ string u=e.File.ToUpperInvariant(); if(u.StartsWith(ownPref+"_") && u.Contains("JUMP_FORWARD")){ champJumpFile=e.File; break; } }
+        if(champJumpFile=="") foreach(var e in entries){ string u=e.File.ToUpperInvariant(); if(u.Contains("JUMP_FORWARD")){ champJumpFile=e.File; break; } }
+        foreach(var e in entries){ string u=e.File.ToUpperInvariant(); if(u.StartsWith("MGUN_SHOOT_") && !u.Contains("CROUCH")){ champShootFile=e.File; break; } }
         if(champMoveFile=="") foreach(var e in entries) if(ChampClipCategory(e)=="move" || e.File.ToUpperInvariant().Contains("MOVE")) { champMoveFile=e.File; break; }
         if(champShootFile=="") foreach(var e in entries) if(e.File.ToUpperInvariant().Contains("SHOOT")) { champShootFile=e.File; break; }
         if(champJumpFile=="") foreach(var e in entries) if(e.File.ToUpperInvariant().Contains("JUMP")) { champJumpFile=e.File; break; }
@@ -3588,7 +3656,13 @@ void main(){
         string startClip=startupAnimClip; startupReload=false; if(string.IsNullOrEmpty(auditDir)) startupAnimClip="";
         string initial=champIdleFile;
         if(!string.IsNullOrEmpty(startClip)){
-            foreach(var e in entries) if(e.File.IndexOf(startClip,StringComparison.OrdinalIgnoreCase)>=0 || ChampClipCategory(e)==startClip.ToLowerInvariant()){ initial=e.File; break; }
+            string want=startClip.ToLowerInvariant(); if(want=="jump") want="jump_fall"; if(want=="attack"||want=="shoot") want="weapon_shoot";
+            string pref=(want=="idle")?"IDLE_CYCLE":(want=="move")?"FWD_MOVE":(want=="weapon_shoot")?"LAUNH_SHOOT":(want=="jump_fall")?"JUMP_FORWARD":null;
+            ChampClipEntry pick=null;
+            if(pref!=null) foreach(var e in entries){ if(string.Equals(ChampClipCategory(e),want,StringComparison.OrdinalIgnoreCase) && e.File.IndexOf(pref,StringComparison.OrdinalIgnoreCase)>=0){ pick=e; break; } }
+            if(pick==null) foreach(var e in entries){ if(string.Equals(ChampClipCategory(e),want,StringComparison.OrdinalIgnoreCase)){ pick=e; break; } }
+            if(pick==null) foreach(var e in entries){ if(e.File.IndexOf(startClip,StringComparison.OrdinalIgnoreCase)>=0){ pick=e; break; } }
+            if(pick!=null) initial=pick.File;
         }
         Log("CHAMP ANIM "+champToken+" clips="+entries.Count+" idle="+champIdleFile+" move="+champMoveFile+" shoot="+champShootFile+" jump="+champJumpFile);
         if(!string.IsNullOrEmpty(startClip)) return PlayChampClipFile(initial,true);
@@ -4184,8 +4258,10 @@ void main(){
         try{
             wProjs.Clear(); wBeams.Clear(); wFlashes.Clear(); wShells.Clear();
             autoFire=false; burstLeft=0; nextFire=DateTime.MinValue; lastShot=DateTime.MinValue; weaponKick=0; lastFxTick=DateTime.MinValue;
+            shellLocal=null; shellLeft=null; shellRight=null; lightLocal=null;
             if(m==null){ wProfile=null; return; }
             modelR=Math.Max(0.0001f, m.Radius());
+            if(TryInitQcLocatorFire(m)) return;
             if(m.TagFlash!=null && m.TagFlash.Length>=3){
                 var tw=m.TagWeapon!=null && m.TagWeapon.Length>=3 ? m.TagWeapon : new float[]{0f,0f,0f};
                 float dx=m.TagFlash[0]-tw[0], dy=m.TagFlash[1]-tw[1], dz=m.TagFlash[2]-tw[2];
@@ -4360,6 +4436,284 @@ void main(){
             "waterjet_gun_01_00|water|wpn_nail_bubble|0.05|8|0.4|0.075|0.4|0.4,0.85,1|0.09|380|0.25|16|0.12|1|0.07|0.02|0|9|0",
     };
     // __FIRE_TABLE_END__
+    // __QC_LOCATOR_START__
+    // Original QC TPL locator transforms (meters, QC local weapon space, forward +Z); scaled *64 at runtime to QCM1 units.
+    static readonly string[] QcLocatorTable = new string[] {
+            "doom_marauder_01_00|shells_r=-0.044,0.0918,0.2315;tip_left=0.0503,0.0619,1.1972;tip_right=-0.0518,0.0636,1.1977;tip=0.0008,0.0673,1.2047;shells_l=0.0457,0.0911,0.2287;tip_light=0.0001,0.0648,1.1151;wpn_grip=0.001,-0.0065,0.1077",
+            "doom_marauder_01_00_tp|tip_left=0.0298,-0.014,0.7299;tip_right=-0.0296,-0.0129,0.7299;tip=-0.0002,-0.0151,0.7353;shells_r=-0.0272,-0.0159,0.1963;shells_l=0.0295,-0.0154,0.1958;tip_light=-0.001,-0.0143,0.6843;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "frozen_gun_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0719,0.0962",
+            "frozen_gun_01_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "shotgun_legacy_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0719,0.0962",
+            "shotgun_legacy_01_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "supper_shotgun_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0719,0.0962",
+            "supper_shotgun_01_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "wpn_armagon_laser_01_00|tip=0.0002,0.0804,1.0356;muzzle=0.0002,0.0801,1.0359;tip_mzl=0.0002,0.0801,1.0352;muzzle_tip=0.0002,0.0801,0.9228;tip_l=-0.0324,0.0163,1.1334;tip_r=0.0338,0.0163,1.1334;wpn_grip=0,-0.0719,0.0962",
+            "wpn_armagon_laser_01_00_tp|tip=-0.0053,0.0628,0.6798;muzzle=0.0002,0.0644,0.6755;tip_mzl=0.0002,0.0644,0.6755;muzzle_tip=0.0002,0.0644,0.6755;tip_l=-0.0253,0.0127,0.7566;tip_r=0.0264,0.0127,0.7566;weapon_screen_loc=0,-0.0023,0.1136;wpn_grip=0,-0.0933,-0.0582",
+            "wpn_bubbles_gun_01_00|fan=-0,0.0166,0.3345;shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0162,0.5689;tip_mzl=-0.0028,0.0235,0.5703;wpn_grip=0,-0.0493,0.107",
+            "wpn_bubbles_gun_01_00_tp|shells=-0.0478,0.0707,0.2025;tip=-0.0001,0.017,0.5687;weapon_screen_loc=0,-0.0052,0.3175;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0615,0.1293",
+            "wpn_chaingun_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0085,0.057,0.6909;wpn_grip=0,-0.056,0.0908",
+            "wpn_chaingun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0237,0.027,0.8538;weapon_screen_loc=-0.0237,-0.0375,0.4754;customization_loc=-0.0247,-0.0624,0.1554;wpn_grip=-0.0247,-0.0876,0.0908",
+            "wpn_crossbow_valentine_01_00|pos_tweek=0,0,-0.013;tip=-0.0002,0.0666,0.3587;muzzle_tip=-0.0002,0.0667,0.3587;wpn_grip=0,-0.0777,0.0895",
+            "wpn_crossbow_valentine_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=-0.0002,0.0681,0.3587;muzzle_tip=-0.0002,0.0681,0.3587;weapon_screen_loc=0,-0.0085,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_etf_rifile_01_00|shells=-0.0478,0.0707,0.2015;tip=0.0383,0.0389,0.7708;tip_mzl=-0.0028,0.0521,0.7774;wpn_grip=0,-0.0493,0.107;tip_left=0.0383,0.0389,0.7708;tip_right=-0.0382,0.0389,0.7708",
+            "wpn_etf_rifle_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0384,0.0372,0.7691;weapon_screen_loc=0,-0.01,0.2914;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0493,0.107;tip2=0.0378,0.0372,0.7691",
+            "wpn_gauntlet_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.2617;main_centre=0,-0.0939,-0;wpn_grip=0.0347,-0.0616,-0.041;d_kn_source_pt=0.0185,0.0285,-0.0626;d_kn_geom_fx=0.0185,0.0285,-0.0626",
+            "wpn_gauntlet_01_00_tp|shells=-0.0478,0.0707,0.2015;main_centre=0,-0.0939,-0;tip=-0.0001,0.0152,0.2617;d_kn_lght1=0.0185,0.0795,-0.0626;d_kn_geom_fx=0.0186,0.0285,0.1121;weapon_screen_loc=0.0363,-0.0501,0.0153;wpn_grip=0,-0.0616,0.0557",
+            "wpn_gauntlet_02_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.2617;main_centre=0,-0.0939,-0;d_kn_geom_fx=-0.0123,0.051,0.1559;weapon_screen_loc=0.0091,-0.0082,-0.0425",
+            "wpn_gauntlet_03_00|shells=-0.0055,-0.0066,0.0117;tip=-0.0115,-0.0981,0.3374;main_centre=0,0,-0;wpn_grip=-0.0095,-0.0358,0.0567;d_kn_source_pt=-0.0681,-0.1053,0.2192;d_kn_geom_fx=-0.0904,-0.1053,0.2292",
+            "wpn_gauntlet_03_00_tp|shells=-0.0478,0.0701,0.198;tip=-0.0001,0.0182,0.4129;main_centre=0,0,-0;weapon_screen_loc=0.0091,-0.0082,-0.0425;wpn_grip=-0.0095,-0.0358,0.0567;d_kn_geom_fx=-0.1462,-0.1053,0.1864",
+            "wpn_gauntlet_organic_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.2617;main_centre=0,-0.0939,-0;wpn_grip=0.0347,-0.0616,-0.041;d_kn_source_pt=0.0185,0.0285,-0.0626;d_kn_geom_fx=0.0185,0.0285,0.0467",
+            "wpn_gauntlet_organic_01_00_tp|shells=-0.0478,0.0707,0.2015;main_centre=0,-0.0939,-0;tip=-0.0001,0.0152,0.2617;d_kn_lght1=0.0185,0.0795,-0.0626;d_kn_geom_fx=0.0186,0.0285,0.1121;weapon_screen_loc=0.0363,-0.0501,0.0153;wpn_grip=0,-0.0616,0.0557",
+            "wpn_gauntlet_qc2021_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.2617;main_centre=0,-0.0939,-0;wpn_grip=0.0347,-0.0616,-0.041;d_kn_source_pt=0.0185,0.0285,-0.0626;d_kn_geom_fx=0.0185,0.0285,-0.0626",
+            "wpn_gauntlet_qc2021_01_00_tp|shells=-0.0478,0.0707,0.2015;main_centre=0,-0.0939,-0;tip=-0.0001,0.0152,0.2617;d_kn_lght1=0.0185,0.0795,-0.0626;d_kn_geom_fx=0.0186,0.0285,0.1121;weapon_screen_loc=0.0363,-0.0501,0.0153;wpn_grip=0,-0.0616,0.0557",
+            "wpn_ice_gun_01_00|pos_tweek=0,0,-0.2299;tip=0.0093,-0.0313,0.6806;tip_muzzle=0.0093,-0.0313,0.6806;wpn_grip=0.0041,-0.0979,0.0701",
+            "wpn_ice_gun_01_00_tp|pos_tweek_tp=0,0,0;tip=-0.001,-0.0176,0.6598;tip_muzzle=-0.001,-0.0176,0.6598;weapon_screen_loc=0,-0.0172,0.4338;tip_charge=-0.0026,-0.0179,0.8067;wpn_grip=-0.0001,-0.0979,0.0702",
+            "wpn_lightning_gun_01_00|glow1=0.0118,0,0.5784;all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip=0.0093,-0.0313,0.6806;tip_muzzle=0.0093,-0.0313,0.6806;jet_source=0.0092,-0.0336,0.6721;sfx_pipka_geom=0.0127,0.0541,0.9056;sfx_pipka_l=0.0333,0.0506,0.9048;sfx_pipka_r=-0.0079,0.0506,0.9048;wpn_grip=0.0122,-0.0979,0.0701;flame=0,0,0",
+            "wpn_lightning_gun_01_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.1356,0.4338;tip_charge=-0.0026,0.0015,0.7885;wpn_grip=-0.0001,-0.0979,0.0702;sfx_pipka_l=0.021,0.0746,0.9166;sfx_pipka_r=-0.0202,0.0746,0.9166;sfx_pipka_geom=0.0004,0.0746,0.9167",
+            "wpn_lightning_gun_02_00|all=0,0.0156,-0.1532;pos_tweek=0,0.024,0;tip=0.0093,0.0207,0.6806;tip_muzzle=0.0093,0.0044,0.6806;jet_source=0.0092,-0.0336,0.6721;wpn_grip=0,-0.1125,0.2177;flame=0,0.0386,0.0257;glow1=0.0118,0,0.5784",
+            "wpn_lightning_gun_02_00_tp|pos_tweek_tp=0,0.0361,0.0058;tip=-0.001,0.037,0.5772;tip_muzzle=-0.001,0.037,0.5772;weapon_screen_loc=0,-0.0298,0.2696;wpn_grip=0,-0.109,0.0587",
+            "wpn_lightning_gun_03_00|all=0,-0.0205,-0.159;pos_tweek=0,0.024,0;tip=0.0017,0.0401,1.005;tip_muzzle=0.0022,0.0417,0.9628;jet_source=0.0092,-0.0336,0.6721;wpn_grip=0,-0.0832,0.2299;flame=0,0.0386,0.0257",
+            "wpn_lightning_gun_03_00_tp|pos_tweek_tp=0,0.005,0.033;tip=-0.001,0.0429,0.88;tip_muzzle=-0.001,0.0429,0.88;weapon_screen_loc=0.0016,-0.0556,0.495;wpn_grip=0,-0.0797,0.0709",
+            "wpn_lightning_gun_04_00|glow1=0.0118,0,0.5784;all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip=0.0093,-0.0313,0.6806;tip_muzzle=0.0093,-0.0313,0.6806;jet_source=0.0092,-0.0336,0.6721;sfx_pipka_geom=0.0127,0.0541,0.9056;sfx_pipka_l=0.0333,0.0506,0.9048;sfx_pipka_r=-0.0079,0.0506,0.9048;wpn_grip=0.0123,-0.1099,0.0693;flame=0,0,0",
+            "wpn_lightning_gun_04_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.1356,0.4338;tip_charge=-0.0026,0.0015,0.7885;wpn_grip=0,-0.1099,0.0694;sfx_pipka_l=0.021,0.0746,0.9166;sfx_pipka_r=-0.0202,0.0746,0.9166;sfx_pipka_geom=0.0004,0.0746,0.9167",
+            "wpn_lightning_gun_04_01_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.1356,0.4338;tip_charge=-0.0026,0.0015,0.7885;wpn_grip=0,-0.1104,0.0631;sfx_pipka_l=0.021,0.0746,0.9166;sfx_pipka_r=-0.0202,0.0746,0.9166;sfx_pipka_geom=0.0004,0.0746,0.9167",
+            "wpn_lightning_gun_04_02_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.1356,0.4338;tip_charge=-0.0026,0.0015,0.7885;wpn_grip=0,-0.1102,0.0656;sfx_pipka_l=0.021,0.0746,0.9166;sfx_pipka_r=-0.0202,0.0746,0.9166;sfx_pipka_geom=0.0004,0.0746,0.9167",
+            "wpn_lightning_gun_05_00|all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip=0.0093,-0.0313,0.6806;tip_muzzle=0.0093,-0.0313,0.6806;jet_source=0.0092,-0.0336,0.6721;wpn_grip=0.0123,-0.0961,0.0556",
+            "wpn_lightning_gun_05_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.1356,0.4338;tip_charge=-0.0026,0.0015,0.7885;wpn_grip=0,-0.0961,0.0557",
+            "wpn_lightning_gun_organic_01_00|all=-0.0123,0,0.0118;pos_tweek=0,0.0408,0;tip=0.0093,0.0372,0.7783;tip_muzzle=0.0093,0.0364,0.792;wpn_grip=0.0122,-0.0979,0.0701",
+            "wpn_lightning_gun_organic_01_00_tp|pos_tweek_tp=0,0.0418,0.0116;tip=-0.0025,0.0328,0.7385;tip_muzzle=0.0004,0.0346,0.7368;weapon_screen_loc=0,0.0136,0.2855;wpn_grip=-0.0001,-0.0924,0.0662",
+            "wpn_lightning_valentine_01_00|pos_tweek_tp=0,-0.1347,0.0504;tip=-0.0004,0.1214,0.7229;tip_muzzle=-0.0012,0.1211,0.7193;tip_charge=-0,0.1216,0.7175;wpn_grip=-0.0001,0.0369,0.0198",
+            "wpn_lightning_valentine_01_00_tp|pos_tweek=0,-0.1126,0.0646;tip=0.0093,0.0998,0.6309;tip_muzzle=0.0093,0.0998,0.6309;wpn_grip=0.0122,0.0331,0.0203;weapon_screen_loc=0.0141,0.1093,0.3062;customization_loc=0.0141,0.0524,0.07",
+            "wpn_lightning_valentine_v2_01_00|pos_tweek_tp=0,-0.1347,0.0504;tip=-0.0004,0.1214,0.7229;tip_muzzle=-0.0012,0.1211,0.7193;tip_charge=-0,0.1216,0.7175;wpn_grip=-0.0001,0.0369,0.0198",
+            "wpn_lightning_valentine_v2_01_00_tp|pos_tweek=0,-0.1126,0.0646;tip=0.0093,0.0998,0.6309;tip_muzzle=0.0093,0.0998,0.6309;wpn_grip=0.0122,0.0331,0.0203;weapon_screen_loc=0.0141,0.1093,0.3062;customization_loc=0.0141,0.0524,0.07",
+            "wpn_machine_gun_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;wpn_grip=0,-0.0731,0.09",
+            "wpn_machine_gun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0548,0.2795;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0731,0.09",
+            "wpn_machine_gun_02_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_02_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=0,-0.0237,0.2858;customization_loc=0,-0.0441,0.1435;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_03_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0,0.9553;wpn_grip=0,-0.0876,0.0908",
+            "wpn_machine_gun_03_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,-0,0.9557;weapon_screen_loc=0,-0.0375,0.4715;customization_loc=-0,-0.0624,0.1554;wpn_grip=0,-0.0876,0.0908",
+            "wpn_machine_gun_04_00|tip=-0,0.0284,0.6538;shells=-0.0321,0.0392,0.1885;wpn_grip=0,-0.0782,0.0686",
+            "wpn_machine_gun_04_00_tp|customization_loc=0,-0.0394,0.1402;weapon_screen_loc=-0.0003,-0.0548,0.3026;tip=-0,0.0284,0.6538;shells=-0.0326,0.0387,0.1885;wpn_grip=0,-0.0782,0.0686",
+            "wpn_machine_gun_05_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_05_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=0,-0.0237,0.2858;customization_loc=0,-0.0441,0.1435;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_06_00|shells=-0.0342,0.0571,0.2534;tip=-0.0001,0.0363,0.778;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_06_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0363,0.778;weapon_screen_loc=0,-0.0237,0.2858;customization_loc=0,-0.0441,0.1435;wpn_grip=0,-0.074,0.0931",
+            "wpn_machine_gun_etqw_n80_01|shells=-0.0478,0.0707,0.2015;tip=-0,0.0001,0.7744;wpn_grip=0,-0.0731,0.09",
+            "wpn_machine_gun_etqw_n80_01_tp|shells=-0.0238,0.0538,0.2015;tip=-0.0007,0.0006,0.7739;weapon_screen_loc=-0,-0.0548,0.2795;wpn_grip=0,-0.0731,0.09",
+            "wpn_machine_gun_qc2026_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0548,0.2795;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0731,0.09",
+            "wpn_machine_gun_qc2026__01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;wpn_grip=0,-0.0731,0.09",
+            "wpn_nailgun_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;tip_mzl=-0.0028,0.0521,0.6688;wpn_grip=0,-0.0493,0.107",
+            "wpn_nailgun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;weapon_screen_loc=0,-0.1168,0.2914;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0493,0.107",
+            "wpn_nailgun_02_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0733,0.9006;tip_mzl=-0.0001,0.0733,0.9374;wpn_grip=0,-0.0465,0.1103",
+            "wpn_nailgun_02_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0733,0.9006;customization_loc=0,-0.0404,0.154;wpn_grip=0,-0.0465,0.1103;weapon_screen_loc=-0,-0.0497,0.454",
+            "wpn_nailgun_03_00|shells=-0.0478,0.0707,0.2015;tip=0.1128,0.0733,1.1224;wpn_grip=0,0.0084,0.1068",
+            "wpn_nailgun_03_00_tp|shells=-0.0478,0.0707,0.2015;customization_loc=0,0.0286,0.1646;tip=0.145,0.1172,1.1224;wpn_grip=0,0.0084,0.1068;weapon_screen_loc=0,-0.0702,0.4113",
+            "wpn_nailgun_04_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0404,0.9006;tip_mzl=-0.0001,0.0404,0.9374;wpn_grip=0,-0.0368,0.1127",
+            "wpn_nailgun_04_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0404,0.6683;wpn_grip=0,-0.0368,0.1127;weapon_screen_loc=0,-0.0663,0.3241",
+            "wpn_nailgun_05_00|shells=-0.0478,0.0707,0.2015;tip=-0.0006,-0.0681,0.0183;wpn_grip=0,-0.0763,0.0875",
+            "wpn_nailgun_05_00_tp|shells=-0.0478,0.0707,0.2015;tip=0.0005,0.1124,1.1818;customization_loc=0,-0.0404,0.154;wpn_grip=0,-0.0763,0.0875;weapon_screen_loc=0,0,0.5601",
+            "wpn_nailgun_06_00|shells=-0.043,0.0636,0.1684;tip=-0.0001,0.066,0.714;wpn_grip=0,-0.0643,0.0619",
+            "wpn_nailgun_06_00_tp|shells=-0.043,0.0636,0.1684;tip=-0.0001,0.066,0.714;weapon_screen_loc=0,0,0.3402;wpn_grip=0,-0.0643,0.0619",
+            "wpn_nailgun_hyperblaster_q4_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0805,0.6462;wpn_grip=0,-0.056,0.0908",
+            "wpn_nailgun_hyperblaster_q4_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0489,0.6466;weapon_screen_loc=0,-0.0375,0.1565;customization_loc=-0,-0.0624,0.1554;wpn_grip=0,-0.0876,0.0908",
+            "wpn_nailgun_qc2026_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;tip_mzl=-0.0028,0.0521,0.6688;wpn_grip=0,-0.0493,0.107",
+            "wpn_nailgun_qc2026_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;weapon_screen_loc=0,-0.1168,0.2914;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0493,0.107",
+            "wpn_nailgun_qc_2022|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0733,0.9006;tip_mzl=-0.0001,0.0733,0.9374;wpn_grip=0,-0.0465,0.1103",
+            "wpn_nailgun_qc_2022_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0733,0.9006;customization_loc=0,-0.0404,0.154;wpn_grip=0,-0.0465,0.1103;weapon_screen_loc=-0,-0.0497,0.454",
+            "wpn_napalm_01_00|shells=-0.0478,0.0707,0.2015;tip1=-0.002,0.0377,0.4918;wpn_grip=0,-0.0703,0.0801;sfx_pipka_l=0,0,0;sfx_pipka_l=0,0,0",
+            "wpn_napalm_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=0.0008,0.0349,0.4931;weapon_screen_loc=-0,0.0297,0.23;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0703,0.0801;sfx_pipka_l=0,0,0;sfx_pipka_l=0,0,0",
+            "wpn_organic_gun_01_00|shells=-0.0478,0.0707,0.2731;tip=0.0064,0.0277,0.8655;tip_mzl=0.0149,0.0274,0.8228;wpn_grip=0,-0.0493,0.107",
+            "wpn_organic_gun_01_00_tp|shells=-0.0478,0.0707,0.2648;tip=0.0038,0.0251,0.8699;weapon_screen_loc=0,0.0235,0.3211;customization_loc=0,0.0281,0.2717;wpn_grip=0,-0.0493,0.107",
+            "wpn_phalanx_cannon_01_00|shells=-0.0478,0.0707,0.2015;tip1=0.0305,0.0388,0.7795;tip2=0.0027,-0.0099,0.7795;tip3=-0.0265,0.0372,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_phalanx_cannon_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0325,0.3388;customization_loc=-0,-0.0441,0.1356;tip1=0.03,0.0371,0.7795;tip2=0.0025,-0.0095,0.7795;tip3=-0.0296,0.0381,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q1_grenade_launcher_01_00|tip1=-0.0012,0.0221,0.8267;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q1_grenade_launcher_01_00_tp|tip1=-0.0008,0.0223,0.824;weapon_screen_loc=-0,0.0151,0.3388;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q1_railgun_01_00|tip=0.0028,-0.0139,0.1616;wpn_grip=0,-0.0719,-0.5334",
+            "wpn_q1_railgun_01_00_tp|tip=0.0012,-0.0139,0.7865;tip_light=0.0012,-0.0139,0.7908;weapon_screen_loc=0,0.0045,0.3901;wpn_grip=0,-0.0719,0.0962",
+            "wpn_q2_bfg_01_00|pos_tweek=0,0,-0.013;tip=0,0.0218,0.701;muzzle_tip=0,0.0269,0.7024;wpn_grip=0,-0.0624,0.0895",
+            "wpn_q2_bfg_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0324,0.71;muzzle_tip=0,0.0302,0.7062;weapon_screen_loc=0,0.0381,0.366;wpn_grip=0,-0.0777,0.0895",
+            "wpn_q2_blaster_01_00|shells=-0.0478,0.0707,0.2015;tip=0.0032,0.0054,0.5988;wpn_grip=0,-0.0738,0.146",
+            "wpn_q2_blaster_01_00_tp|shells=-0.0478,0.0707,0.3105;tip=0.0032,0.0054,0.5988;weapon_screen_loc=-0,-0.0105,0.3701;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0732,0.1539",
+            "wpn_q2_disruptor_01_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9107;wpn_grip=0,-0.0777,0.0895",
+            "wpn_q2_disruptor_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9148;weapon_screen_loc=0,-0.0085,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_q2_gauntlet_01_00|shells=-0.0478,0.0084,0.2015;tip=0.0237,0.007,0.623;wpn_grip=-0.063,-0.0911,-0.041;d_kn_geom_fx=0.0277,0,-0.0949",
+            "wpn_q2_gauntlet_01_00_tp|shells=-0.0739,0.0012,0.1647;tip=0.0243,0.0022,0.607;weapon_screen_loc=-0.0093,0.0017,0.104;d_kn_geom_fx=0.0277,0,-0.0949;wpn_grip=-0.0823,-0.0908,0.0804",
+            "wpn_q2_hyperblaster_01_00|wpn_grip=0,-0.0262,0.0752;tip=-0.0009,0.0578,0.3064;tip1=0.0586,-0.0016,0.3064;tip2=-0.0582,0.0008,0.3064;tip3=0.0003,-0.0588,0.3064;shells=-0.0375,0.132,0.0406",
+            "wpn_q2_hyperblaster_01_00_tp|shells=-0.0478,0.1005,0.186;tip=0.0008,0.0697,0.7769;weapon_screen_loc=-0.0237,-0.0077,0.3323;customization_loc=-0.0247,-0.0326,0.1398;wpn_grip=-0.0247,-0.0578,0.0752;tip1=0.0499,0.0214,0.7792;tip2=-0.0531,0.0173,0.7792;tip3=-0.0005,-0.0327,0.7792",
+            "wpn_q2_machine_gun_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.5301;wpn_grip=0,-0.0731,0.1352",
+            "wpn_q2_machine_gun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.5135;weapon_screen_loc=-0,-0.0028,0.1864;customization_loc=-0,-0.0241,0.1356;wpn_grip=0,-0.0731,0.1358",
+            "wpn_q2_railgun_01_00|tip=0.0039,-0.009,0.6403;wpn_grip=0,-0.0794,0.0814",
+            "wpn_q2_railgun_01_00_tp|tip=0.0039,-0.0041,0.6269;weapon_screen_loc=0,-0.0128,0.3168;wpn_grip=0,-0.0794,0.0814",
+            "wpn_q2_rocketlauncher|tip1=-0.0017,0.0551,0.663;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q2_rocketlauncher_tp|tip1=-0.0017,0.0551,0.663;weapon_screen_loc=-0,-0.0028,0.3492;customization_loc=-0,0.0007,0.2153;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q2_shotgun_01_00|shells_r=-0.0316,0.0191,-0.3733;tip=0.0055,0.0087,0.0051;tip_light=0.0047,0.0087,0.0026;shells_l=0.0372,0.0238,-0.3733;wpn_grip=-0.0017,0,-0.534;tip_left=0.0047,0.0087,0.012;tip_right=0.0047,0.0087,0.012",
+            "wpn_q2_shotgun_01_00_tp|tip=0.0012,0.0087,0.6293;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0087,0.6384;weapon_screen_loc=0,-0.0112,0.2846;wpn_grip=0,-0.0719,0.0962;tip_left=0.0012,0.0087,0.6414;tip_right=0.0012,0.0087,0.6414",
+            "wpn_q3_bfg_01_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0629,0.78;wpn_grip=0,-0.0777,0.0895",
+            "wpn_q3_bfg_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0627,0.7824;weapon_screen_loc=0,0.0589,0.3656;wpn_grip=0,-0.0777,0.0895",
+            "wpn_q3_rl_detailed_01_00|tip=0.0002,0.0323,0.9228;muzzle_tip=0.0002,0.0323,1.0162;wpn_grip=0,-0.0719,0.0962",
+            "wpn_q3_rl_detailed_01_00_tp|tip=0.0002,0.0253,0.8012;muzzle_tip=0.0002,0.0253,0.799;weapon_screen_loc=0,-0.0023,0.3147;wpn_grip=0,-0.0719,-0.0459",
+            "wpn_q3_shotgun_detailed_01_00|shells_r=-0.0316,0.0191,-0.3733;tip_left=0.0344,0.0256,0.2544;tip_right=-0.0347,0.0256,0.2544;tip=0.0012,0.0256,0.2544;shells_l=0.0372,0.0238,-0.3733;tip_light=0.0012,0.0256,0.2035;wpn_grip=0,-0.0719,-0.5334",
+            "wpn_q3_shotgun_detailed_01_00_tp|tip_left=0.0352,0.0256,0.884;tip_right=-0.0334,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "wpn_q3_team_rl_01_00|pos_tweek=0,0,-0.013;muzzle_tip=0,0.0569,0.737;wpn_grip=0,-0.0777,0.0895;tip1=0,0.0002,0.7438;tip2=0,0.0002,0.7165;tip3=0,0.0002,0.6848",
+            "wpn_q3_team_rl_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0526,0.7455;muzzle_tip=0,0.0579,0.7465;weapon_screen_loc=0,0.022,0.3714;wpn_grip=0,-0.0777,0.0895;tip1=0,0.0526,0.7455;tip2=0,0.0526,0.7455;tip3=0,0.0526,0.7455",
+            "wpn_q3_team_vulkan_01_00|shells=-0.0478,0.0707,0.2015;wpn_grip=0,-0.0731,0.09;tip=0.0002,0.0707,0.6341",
+            "wpn_q3_team_vulkan_01_00_tp|shells=-0.0478,0.0707,0.2015;weapon_screen_loc=-0,0.0076,0.3179;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0731,0.09;tip=0.0007,0.0695,0.6341",
+            "wpn_q3_tribolt_01_00|tip1=0.0001,0.0549,0.5453;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q3_tribolt_01_00_tp|weapon_screen_loc=-0,0.0111,0.2966;customization_loc=-0,-0.0441,0.1356;tip=-0.0003,0.0552,0.5444;tip1=-0.0003,0.0552,0.5444;tip3=-0.0003,0.0552,0.5444;tip2=-0.0003,0.0552,0.5444;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q4_supper_shotgun_01_00|tip_left=0.0011,-0.0049,0.841;tip_right=0.0002,-0.0466,0.841;tip=0.0012,-0.0185,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,-0.0185,0.841;wpn_grip=0,-0.0719,0.0962",
+            "wpn_q4_supper_shotgun_01_00_tp|tip_left=-0.0007,-0.0037,0.8412;tip_right=0.0023,-0.0465,0.8412;tip=0.0012,-0.0246,0.8412;shells_r=-0.0316,-0.0021,0.327;shells_l=0.0372,0.0026,0.327;tip_light=0.0012,-0.0002,0.8331;weapon_screen_loc=0,-0.0435,0.3275;wpn_grip=0,-0.0719,0.0962",
+            "wpn_q4_tribolt_01_00|tip1=0.001,0.0716,0.6834;wpn_grip=0,-0.0703,0.0801",
+            "wpn_q4_tribolt_01_00_tp|weapon_screen_loc=0,-0.0092,0.2323;customization_loc=0,0,0.2417;tip=0,0.075,0.2521;tip1=0,0.075,0.2521;tip2=0,0.075,0.2521;tip3=0,0.075,0.2521;wpn_grip=0,-0.0853,0.045",
+            "wpn_qlive_heavymachine_gun_01_00|shells=-0,-0,-0.1952;tip=0.0476,-0.1388,0.4774;wpn_grip=0.0478,-0.1511,-0.3108",
+            "wpn_qlive_heavymachine_gun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,-0.0614,0.8065;weapon_screen_loc=-0,-0.0242,0.2795;customization_loc=-0,-0.0441,0.1356;wpn_grip=0,-0.0731,0.09",
+            "wpn_quake2_lightgun_01_00|pos_tweek=0,0.0103,-0.0269;tip=-0.0001,0.0201,0.6135;tip_muzzle=-0.0003,0.0197,0.6133;wpn_grip=0,-0.0493,0.107",
+            "wpn_quake2_lightgun_01_00_tp|tip=-0.0001,0.0115,0.6786;tip_charge=-0.0001,0.0296,0.2826;weapon_screen_loc=0,0.0261,0.3247;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0493,0.107",
+            "wpn_quake4_pistol_00|shells=-0.0342,0.0571,0.2534;tip=-0.0001,0.046,0.7454;wpn_grip=0,-0.074,0.0931",
+            "wpn_quake4_pistol_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.046,0.7454;weapon_screen_loc=0,-0.0237,0.2858;customization_loc=0,-0.0441,0.1435;wpn_grip=0,-0.074,0.0931",
+            "wpn_railgun_01_00|tip=0.0039,0.0096,0.6403;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_01_00_tp|tip=0.0039,0.0096,0.8965;weapon_screen_loc=0,-0.1023,0.4379;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_02_00|tip=0,-0.0005,0.8139;wpn_grip=0,-0.0853,0.0775",
+            "wpn_railgun_02_00_tp|tip=0.0039,0.0096,0.7656;weapon_screen_loc=0,-0.0293,0.2856;wpn_grip=0,-0.0853,0.0775",
+            "wpn_railgun_03_00|tip=0,0.0738,0.7456;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_03_00_flowers|tip=0,0.0738,0.7456;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_03_00_flowers_tp|tip=0.0039,0.0096,0.7656;weapon_screen_loc=0,-0.0403,0.3759;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_03_00_tp|tip=0.0039,0.0096,0.7656;weapon_screen_loc=0,-0.0403,0.3759;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_04_00|tip=0.0039,0.0096,0.6403;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_04_00_tp|tip=0.0039,0.0096,0.8965;weapon_screen_loc=0,-0.1023,0.4379;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_05_00|tip=0,-0.0005,0.8139;wpn_grip=0,-0.0853,0.0775",
+            "wpn_railgun_05_00_tp|tip=0.0039,0.0096,0.7656;weapon_screen_loc=0,-0.0293,0.2856;wpn_grip=0,-0.0853,0.0775",
+            "wpn_railgun_06_00|tip=0,0.0738,0.7456;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_06_00_tp|tip=0.0039,0.0096,0.7656;weapon_screen_loc=0,-0.0403,0.3759;wpn_grip=0,-0.0757,0.082",
+            "wpn_railgun_organic_01_00|tip=-0,0.0593,0.7088;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_organic_01_00_tp|tip=-0,0.0593,0.7089;weapon_screen_loc=0.0009,0.014,0.537;wpn_grip=0,-0.0794,0.0814",
+            "wpn_railgun_quake3_01_00|tip=-0.0899,0.0506,0.6538;tip_light=-0.0907,0.0474,0.6028;wpn_grip=-0.0864,-0.0572,0.0487",
+            "wpn_railgun_quake3_01_00_tp|tip=-0.0002,0.0507,0.7353;tip_light=-0.001,0.0499,0.6843;weapon_screen_loc=0,0.0501,0.3942;wpn_grip=0,-0.0295,0.1251",
+            "wpn_ripper_01_00|pos_tweek=0,0,-0.013;tip=0,-0.036,0.3821;muzzle_tip=0,-0.0425,0.943;wpn_grip=0,-0.0777,0.0895",
+            "wpn_ripper_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,-0.041,0.9658;muzzle_tip=0,-0.0358,0.9813;weapon_screen_loc=0,-0.0377,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rl_iceballs_01_00|pos_tweek=0,0,-0.013;tip=0,0.0348,0.6781;muzzle_tip=0,0.0387,0.6822;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rl_iceballs_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0356,0.7028;muzzle_tip=0,0.0323,0.6831;weapon_screen_loc=0,-0.0085,0.3274;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_01_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,-0.0085,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_02_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;wpn_grip=0,-0.0694,0.088",
+            "wpn_rocket_launcher_02_00_hearts|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;wpn_grip=0,-0.0694,0.088",
+            "wpn_rocket_launcher_02_00_hearts_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,-0.0273,0.3124;wpn_grip=0,-0.0694,0.088",
+            "wpn_rocket_launcher_02_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,-0.0273,0.3124;wpn_grip=0,-0.0694,0.088",
+            "wpn_rocket_launcher_03_00|pos_tweek=0,-0.017,-0.006;tip=0,0.0125,0.2436;muzzle_tip=0,0.0579,1.1463;wpn_grip=0,-0.0258,0.1118",
+            "wpn_rocket_launcher_03_00_tp|pos_tweek_tp=0,-0.017,-0.006;tip=0,0.0125,0.2436;muzzle_tip=0,0.0579,1.1463;weapon_screen_loc=0,0.0078,0.5952;wpn_grip=0,-0.0258,0.1118",
+            "wpn_rocket_launcher_04_00|pos_tweek=0,-0.017,-0.006;tip=0,0.0125,0.2436;muzzle_tip=-0.0031,0.0605,1.1608;wpn_grip=0,-0.0305,0.1106",
+            "wpn_rocket_launcher_04_00_tp|pos_tweek_tp=0,-0.017,-0.006;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,0.0078,0.5952;wpn_grip=0,-0.0305,0.1106",
+            "wpn_rocket_launcher_05_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;wpn_grip=0,-0.0581,0.0858",
+            "wpn_rocket_launcher_05_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,-0.0273,0.3124;wpn_grip=0,-0.0581,0.0858",
+            "wpn_rocket_launcher_06_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_06_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0125,0.9813;weapon_screen_loc=0,-0.0085,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_etqw_n72_01_00|pos_tweek=0,0,-0.222;tip=0,0.0232,0.8945;muzzle_tip=0,0.0239,0.9189;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_etqw_n72_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0238,0.8963;muzzle_tip=0,0.0237,0.9201;weapon_screen_loc=0,0.0166,0.4095;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_organic_01_00|pos_tweek=0,0,-0.013;tip=0,0,0.8996;muzzle_tip=0,0,0.8996;wpn_grip=0,-0.0777,0.0895",
+            "wpn_rocket_launcher_organic_01_00_tp|pos_tweek_tp=0,0,0.0114;tip=0,0,0.9006;muzzle_tip=0,0,0.9006;weapon_screen_loc=0,-0.0085,0.4354;wpn_grip=0,-0.0777,0.0895",
+            "wpn_shambler_hand_01_00|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;wpn_grip=0,-0.0493,0.107",
+            "wpn_shambler_hand_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0524,0.6609;weapon_screen_loc=0,-0.0006,0.3314;customization_loc=0,-0.0404,0.1523;wpn_grip=0,-0.0493,0.107",
+            "wpn_shotgun_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0719,0.0962",
+            "wpn_shotgun_01_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "wpn_shotgun_02_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0676,0.1025",
+            "wpn_shotgun_02_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0585,0.4289;wpn_grip=0,-0.0676,0.1025",
+            "wpn_shotgun_03_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_03_00_tp|tip_left=-0.7519,0.7173,-0.4127;tip_right=0.0005,0.0327,0.8962;tip=0.0292,0.0256,0.884;shells_r=0.0465,0.0543,0.3202;shells_l=-0.0368,0.0515,0.3245;tip_light=0.0012,0.0256,0.8331;weapon_screen_loc=0,-0.0493,0.4432;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_04_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0012,0.0256,0.9127;tip_right=0.0012,0.0256,0.9127;tip=0.0012,0.0256,0.9127;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0533,0.1044",
+            "wpn_shotgun_04_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0544,0.328;wpn_grip=0,-0.0533,0.1044",
+            "wpn_shotgun_05_00|shells_r=-0.0316,0.0373,0.0579;tip=0.0012,0.0391,0.7433;shells_l=0.0372,0.042,0.0579;tip_left=0.0012,0.0391,0.7434;tip_right=0.0012,0.0391,0.7434;wpn_grip=0,-0.0695,0.0912",
+            "wpn_shotgun_05_00_tp|weapon_screen_loc=0.0052,0.0323,0.2899;shells_r=-0.0316,0.0559,0.203;tip=0.0012,0.0391,0.7433;shells_l=0.0372,0.0606,0.203;tip_left=0.0012,0.0391,0.7434;tip_right=0.0012,0.0391,0.7434;wpn_grip=0,-0.0695,0.0912",
+            "wpn_shotgun_06_00|shells_r=-0.0316,0.0191,0.2433;tip_left=0.0236,0.0256,0.871;tip_right=-0.024,0.0256,0.871;tip=0.0012,0.0256,0.871;shells_l=0.0372,0.0238,0.2433;tip_light=0.0012,0.0256,0.8201;wpn_grip=0,-0.0719,0.0832",
+            "wpn_shotgun_06_00_tp|tip_left=0.0236,0.0256,0.871;tip_right=-0.024,0.0256,0.871;tip=0.0012,0.0256,0.8201;shells_r=-0.0316,0.0191,0.2433;shells_l=0.0372,0.0238,0.2433;tip_light=0.0012,0.0256,0.871;weapon_screen_loc=0,-0.0435,0.2704;wpn_grip=0,-0.0719,0.0832",
+            "wpn_shotgun_07_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_07_00_tp|tip_left=-0.7519,0.7173,-0.4127;tip_right=0.0005,0.0327,0.8962;tip=0.0292,0.0256,0.884;shells_r=0.0465,0.0543,0.3202;shells_l=-0.0368,0.0515,0.3245;tip_light=0.0012,0.0256,0.8331;weapon_screen_loc=0,-0.0493,0.4432;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_08_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_08_00_tp|tip_left=-0.7519,0.7173,-0.4127;tip_right=0.0005,0.0327,0.8962;tip=0.0292,0.0256,0.884;shells_r=0.0465,0.0543,0.3202;shells_l=-0.0368,0.0515,0.3245;tip_light=0.0012,0.0256,0.8331;weapon_screen_loc=0,-0.0493,0.4432;wpn_grip=0,-0.0503,0.099",
+            "wpn_shotgun_etqw_n22_01|tip=-0.0002,0.0032,0.6406;shells_l=0.0193,-0.0031,0.1628;tip_light=0.0039,0.0025,0.6457;wpn_grip=0,-0.0904,0.0792;shells_r=-0.0191,-0.0031,0.1628;tip_left=-0.0002,0.0032,0.6406;tip_right=-0.0002,0.0032,0.6406",
+            "wpn_shotgun_etqw_n22_01_tp|tip=0.0005,0.0029,0.6407;shells_r=-0.0191,-0.0031,0.1628;shells_l=0.0203,-0.0031,0.1628;tip_light=-0.0004,0.0024,0.6424;weapon_screen_loc=0,-0.0435,0.3075;wpn_grip=0,-0.0904,0.0792;tip_left=0.0005,0.0029,0.6407;tip_right=0.0005,0.0029,0.6407",
+            "wpn_shotgun_q3_arena_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0219,0.01,0.7484;tip_right=-0.0258,0.0143,0.757;tip=-0.0006,0.0116,0.7551;shells_l=0.0372,0.0238,0.2563;tip_light=-0.0006,0.0109,0.7526;wpn_grip=0,-0.0846,0.1076",
+            "wpn_shotgun_q3_arena_01_00_tp|tip_left=0.0236,0.0108,0.9236;tip_right=-0.0067,0.0079,0.9207;tip=0.0012,0.0128,0.924;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0086,0.9178;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.1001,0.0875",
+            "wpn_shotgun_qc2023|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0676,0.1025",
+            "wpn_shotgun_qc2023_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0585,0.4289;wpn_grip=0,-0.0676,0.1025",
+            "wpn_shotgun_qc2026_01_00|shells_r=-0.0316,0.0191,0.2563;tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.884;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.8331;wpn_grip=0,-0.0719,0.0962",
+            "wpn_shotgun_qc2026_01_00_tp|tip_left=0.0236,0.0256,0.884;tip_right=-0.024,0.0256,0.884;tip=0.0012,0.0256,0.8331;shells_r=-0.0316,0.0191,0.2563;shells_l=0.0372,0.0238,0.2563;tip_light=0.0012,0.0256,0.884;weapon_screen_loc=0,-0.0435,0.2834;wpn_grip=0,-0.0719,0.0962",
+            "wpn_strogg_darkmatter_01_00|pos_tweek=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0805,0.867;wpn_grip=0,-0.0777,0.0895",
+            "wpn_strogg_darkmatter_01_00_tp|pos_tweek_tp=0,0,-0.013;tip=0,0.0125,0.2436;muzzle_tip=0,0.0795,0.8698;weapon_screen_loc=0,0.0714,0.2411;wpn_grip=0,-0.0777,0.0895",
+            "wpn_strogg_pistol_01_00|all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip=0.0093,-0.0313,0.6806;tip_muzzle=0.0093,-0.0313,0.6806;wpn_grip=0.0122,-0.0979,0.0701;jet_source=0.0122,-0.0281,0.7086",
+            "wpn_strogg_pistol_01_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0026,-0.0313,0.6737;tip_muzzle=-0.0026,-0.0313,0.6737;weapon_screen_loc=0,-0.028,0.3605;tip_charge=-0.0003,0.0015,0.7885;wpn_grip=-0.0001,-0.0979,0.0702",
+            "wpn_tribolt_01_00|shells=-0.0478,0.0707,0.2015;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_tribolt_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0325,0.3388;customization_loc=-0,-0.0441,0.1356;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_tribolt_02_00|shells=-0.0478,0.0707,0.2015;tip1=0.0002,-0.0113,0.1762;tip2=-0.0001,-0.0086,0.1762;tip3=-0.0006,-0.0112,0.1762;wpn_grip=0,-0.0781,0.0809",
+            "wpn_tribolt_02_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0185,0.3809;customization_loc=-0,-0.0441,0.1356;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0781,0.0809",
+            "wpn_tribolt_03_00|shells=-0.0478,0.0707,0.2015;tip1=0.0452,0.0524,0.8352;tip2=0,0.021,0.8352;tip3=-0.0491,0.0524,0.8352;wpn_grip=0,-0.0771,0.0791",
+            "wpn_tribolt_03_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0325,0.3388;customization_loc=-0,-0.0441,0.1356;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0771,0.0791",
+            "wpn_tribolt_qc_01_00|shells=-0.0478,0.0707,0.2015;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_tribolt_qc_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0001,0.0152,0.6341;weapon_screen_loc=-0,-0.0325,0.3388;customization_loc=-0,-0.0441,0.1356;tip1=0.0405,0.0462,0.7795;tip2=-0,0.0643,0.7795;tip3=-0.0401,0.0462,0.7795;wpn_grip=0,-0.0703,0.0801",
+            "wpn_water_balloons_gun_01_00|shells=-0.0478,0.0707,0.2015;tip1=-0.0045,0.0192,0.7618;tip2=-0.0069,0.019,0.7618;tip3=-0.0032,0.0158,0.7618;wpn_grip=0,-0.123,0.0801",
+            "wpn_water_balloons_gun_01_00_tp|shells=-0.0478,0.0707,0.2015;tip=-0.0022,0.0127,0.7275;weapon_screen_loc=-0,-0.0325,0.3388;customization_loc=-0,-0.0441,0.1356;tip1=-0.0028,0.0173,0.7618;tip2=-0.0045,0.0165,0.7618;tip3=-0.0025,0.0164,0.7618;wpn_grip=0,-0.1317,0.0801",
+            "wpn_water_gun_01_00|all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip_muzzle=0.012,0.0405,0.8406;tip=0.012,0.0405,0.8406;wpn_grip=0.0122,-0.0979,0.0701",
+            "wpn_water_gun_01_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0003,0.0405,0.8407;tip_muzzle=-0.0003,0.0405,0.8407;weapon_screen_loc=0,0.0343,0.3424;wpn_grip=-0.0001,-0.0979,0.0702",
+            "wpn_water_gun_launcher_01_00|all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip_muzzle=0.012,0.0405,0.7899;tip=0.012,0.0405,0.7939;wpn_grip=0.0122,-0.0979,0.0701;muzzle_tip=0.012,0.0405,0.7899",
+            "wpn_water_gun_launcher_01_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0003,0.0405,0.7212;tip_muzzle=-0.0003,0.0405,0.7244;weapon_screen_loc=0,-0.0097,0.3424;wpn_grip=-0.0001,-0.0979,0.0702;muzzle_tip=-0.0003,0.0405,0.7244",
+            "wpn_waterjet_gun_01_00|all=-0.0123,0,0.0118;pos_tweek=0,0.024,0;tip_muzzle=0.012,0.1208,0.9073;tip=0.012,0.1198,0.9051;wpn_grip=0.0122,-0.0979,0.0701",
+            "wpn_waterjet_gun_01_00_tp|pos_tweek_tp=0,0.024,0.0116;tip=-0.0003,0.087,0.8284;tip_muzzle=-0.0003,0.0859,0.8223;weapon_screen_loc=0,-0.0097,0.3424;wpn_grip=-0.0001,-0.0979,0.0702",
+    };
+    // __QC_LOCATOR_END__
+    static Dictionary<string,Dictionary<string,float[]>> qcLocators=null;
+    static float LocNum(string s,float d){ float v; return float.TryParse(s,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v)?v:d; }
+    static void EnsureQcLocators(){
+        if(qcLocators!=null) return;
+        var all=new Dictionary<string,Dictionary<string,float[]>>(StringComparer.OrdinalIgnoreCase);
+        foreach(var line in QcLocatorTable){
+            int bar=line.IndexOf('|'); if(bar<=0) continue;
+            string name=line.Substring(0,bar); var map=new Dictionary<string,float[]>(StringComparer.OrdinalIgnoreCase);
+            foreach(var kv in line.Substring(bar+1).Split(';')){
+                int eq=kv.IndexOf('='); if(eq<=0) continue;
+                var c=kv.Substring(eq+1).Split(','); if(c.Length<3) continue;
+                map[kv.Substring(0,eq)]=new float[]{LocNum(c[0],0f),LocNum(c[1],0f),LocNum(c[2],0f)};
+            }
+            if(map.Count>0) all[name]=map;
+        }
+        qcLocators=all;
+    }
+    static Dictionary<string,float[]> FindQcLocators(string modelName){
+        EnsureQcLocators();
+        string nm=(modelName??"").Trim();
+        if(nm.EndsWith(".all-1",StringComparison.OrdinalIgnoreCase)) nm=nm.Substring(0,nm.Length-6);
+        Dictionary<string,float[]> hit;
+        if(qcLocators.TryGetValue(nm,out hit)) return hit;
+        if(nm.StartsWith("wpn_",StringComparison.OrdinalIgnoreCase) && qcLocators.TryGetValue(nm.Substring(4),out hit)) return hit;
+        if(!nm.StartsWith("wpn_",StringComparison.OrdinalIgnoreCase) && qcLocators.TryGetValue("wpn_"+nm,out hit)) return hit;
+        return null;
+    }
+    static float[] LocQc(Dictionary<string,float[]> map,params string[] names){
+        if(map==null) return null;
+        foreach(var n in names){ float[] v; if(map.TryGetValue(n,out v) && v!=null && v.Length>=3) return new float[]{v[0]*64f,v[1]*64f,v[2]*64f}; }
+        return null;
+    }
+    static float[] AvgLoc(params float[][] arr){
+        float x=0,y=0,z=0; int n=0;
+        foreach(var a in arr){ if(a==null) continue; x+=a[0]; y+=a[1]; z+=a[2]; n++; }
+        return n>0 ? new float[]{x/n,y/n,z/n} : null;
+    }
+    bool TryInitQcLocatorFire(Model m){
+        if(m==null) return false;
+        var lm=FindQcLocators(m.Name);
+        if(lm==null || lm.Count==0) return false;
+        float[] tip=LocQc(lm,"muzzle_tip","tip_muzzle","tip_mzl","muzzle","tip");
+        if(tip==null){
+            float[] t1=LocQc(lm,"tip1"), t2=LocQc(lm,"tip2"), t3=LocQc(lm,"tip3");
+            tip=AvgLoc(t1,t2,t3);
+            if(tip==null) tip=AvgLoc(LocQc(lm,"tip_l"),LocQc(lm,"tip_r"),LocQc(lm,"tip_left"),LocQc(lm,"tip_right"));
+        }
+        if(tip==null) return false;
+        muzzleLocal=tip; weaponAxis=2; weaponDir=1f;
+        shellLocal=LocQc(lm,"shells");
+        shellLeft=LocQc(lm,"shells_l"); shellRight=LocQc(lm,"shells_r");
+        lightLocal=LocQc(lm,"tip_light","tip_charge");
+        wProfile=DetectWeaponProfile(m.Name??"");
+        Log("FIRE locator "+(m.Name??"")+" kind="+wProfile.Kind+" axis="+weaponAxis+" muzzle="+muzzleLocal[0].ToString("0.###")+","+muzzleLocal[1].ToString("0.###")+","+muzzleLocal[2].ToString("0.###")+" shell="+(shellLocal!=null?"yes":"-")+" light="+(lightLocal!=null?"yes":"-"));
+        return true;
+    }
     static Dictionary<string,string[]> weaponFireTable=null;
     static float WpNum(string s,float d){ float v; return float.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)?v:d; }
     static void EnsureWeaponFireTable(){
@@ -4560,10 +4914,14 @@ void main(){
     }
     void SpawnShell(float[] mu,float[] f,float[] side,float[] up){
         float mr=modelR;
-        for(int s=0;s<(wProfile.Kind=="shotgun"?2:1);s++){
-            float sx=mu[0]-f[0]*mr*0.12f + side[0]*mr*(s==0?0.045f:-0.045f);
-            float sy=mu[1]-f[1]*mr*0.12f + side[1]*mr*(s==0?0.045f:-0.045f);
-            float sz=mu[2]-f[2]*mr*0.12f + side[2]*mr*(s==0?0.045f:-0.045f);
+        float[] sloc=shellLocal!=null?shellLocal:mu;
+        int count=wProfile.Kind=="shotgun"?2:1;
+        for(int s=0;s<count;s++){
+            float[] sp=(s==0 && shellLeft!=null && shellRight!=null)?shellLeft:((s==1 && shellLeft!=null && shellRight!=null)?shellRight:sloc);
+            bool fb=shellLocal==null && !(shellLeft!=null && shellRight!=null);
+            float sx=sp[0] - (fb?f[0]*mr*0.12f:0f) + (fb?side[0]*mr*(s==0?0.045f:-0.045f):0f);
+            float sy=sp[1] - (fb?f[1]*mr*0.12f:0f) + (fb?side[1]*mr*(s==0?0.045f:-0.045f):0f);
+            float sz=sp[2] - (fb?f[2]*mr*0.12f:0f) + (fb?side[2]*mr*(s==0?0.045f:-0.045f):0f);
             float sxv=RandR(0.9f,1.7f)*(s==0?1f:-1f), syv=RandR(0.7f,1.3f);
             wShells.Add(new WFxShell{
                 X=sx,Y=sy,Z=sz,
@@ -4584,6 +4942,7 @@ void main(){
         string k=p.Kind;
         float fsize=mr*Math.Max(0.045f, p.Size*0.5f+0.045f);
         AddFlash(mx,my,mz,0.065f,fsize,p.R,p.G,p.B,"muzzle");
+        if(lightLocal!=null) AddFlash(lightLocal[0],lightLocal[1],lightLocal[2],0.075f,fsize*0.72f,p.R,p.G,p.B,"flash");
         if(p.Shells) SpawnShell(mu,f,side,up);
         if(k=="beam"){
             float dx=RandR(-0.05f,0.05f)*mr, dy=RandR(-0.05f,0.05f)*mr, dz=RandR(-0.05f,0.05f)*mr;

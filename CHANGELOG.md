@@ -3,6 +3,20 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- Full Quake Champions animation library: all original Morpheme clips for 17 champions (main menu, movement, crouch/jump/land, abilities, taunts, weapon handling) built into `qc_animations/<champion>/MANIFEST.json` with categories and metadata.
+- Animations panel now works for QC champions and original QC weapons: click any clip to play it (QC champion clips via rig channel mapping; TPL-baked weapon clips including shoot/muzzle/QD_*/reload/barrel/zoom/empty).
+- Original QC weapon locator table (217 TPL templates, 40 KB compact data): fire origin from `muzzle_tip` / `tip_muzzle` / `tip_mzl` / `muzzle` / `tip` / `tip1..3` in QC model space.
+- Shell ejection now uses original QC `shells` / `shells_l` / `shells_r` locators (with fallback); added `tip_light` / `tip_charge` FX glow point.
+
+### Changed
+
+- QCM1 weapon firing no longer falls back to normalized QL offsets when an original QC locator table entry exists; original locator positions are logged in `FIRE locator ...`.
+- Version metadata updated to 1.1.0.
+
 ## [1.0.16] - 2026-12-30
 
 ### Changed
