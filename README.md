@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.0.11** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations.
+**Version 1.0.12** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations.
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 

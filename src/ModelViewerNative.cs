@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.11.0")]
-[assembly: AssemblyFileVersion("1.0.11.0")]
-[assembly: AssemblyInformationalVersion("1.0.11")]
+[assembly: AssemblyVersion("1.0.12.0")]
+[assembly: AssemblyFileVersion("1.0.12.0")]
+[assembly: AssemblyInformationalVersion("1.0.12")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.11";
+    public const string AppVersion = "1.0.12";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -393,6 +393,7 @@ class ViewerForm : Form, IMessageFilter {
     class WFxFlash { public float X,Y,Z,Age,Life,Size,R,G,B,VX,VY,VZ; public string Kind="muzzle"; }
     class WFxShell { public float X,Y,Z,VX,VY,VZ,Age,Life,Rot,RotSpeed,AX,AY,AZ; }
     bool useLighting=true, useNormalMaps=true, invertNormalY=true, useOriginalScale=false;
+    bool cliBatchQl=false, cliBatchKeepFx=false; string cliBatchOut="";
     ToolStripMenuItem miSkinsMenu, miCompanionMenu, miAccessoriesMenu, miAnimationsMenu; Dictionary<string,uint> texLookupCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, Dictionary<string,string>> texIndexByRoot = new Dictionary<string, Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string,string> GetTexIndex(string root){
@@ -435,10 +436,11 @@ class ViewerForm : Form, IMessageFilter {
             " - Quake Live player assembly (lower/upper/head parts + tags), game skins panel and animation.cfg clip panel (BOTH/TORSO/LEGS tracks).\r\n" +
             " - Correct assembly: LOD0 selection, authored block-bound placement, animation bind matrices, winding.\r\n" +
             " - Smooth crease-aware normals, normal/specular/emissive maps, studio lighting.\r\n" +
+            " - Character rules: hair/feather/plume surfaces alpha-cutout (not forced opaque); QL players/rigged characters 1.5x game-style lighting; full-detail hands/fingers preserved for animated players.\r\n" +
             " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
             " - Accurate fire origins from QL tag_flash/tag_weapon (MD3) and normalized QL offsets (QCM1).\r\n" +
             " - Blender-like camera, original-scale toggle, F12 screenshots with annotations, clipboard menus.\r\n" +
-            " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX).\r\n" +
+            " - Batch converter: QCM1 library -> QL-style MD3 pack (quality presets, smart atlas merge, scopes, keep-FX). CLI: --batchql [--batchout dir] [--keepfx].\r\n" +
             " - CLI audit mode (--audit, --shots, --auditout) for automated checks and screenshots.\r\n\r\n" +
             "QUICK START\r\n" +
             " Open File -> Open MD3/QCM1... or File -> Open folder..., pick a model, then orbit with left mouse drag, pan with middle drag/Shift, zoom with wheel. F12 saves an annotated screenshot. Batch conversion is in Tools -> Batch convert -> QL MD3...\r\n\r\n" +
@@ -819,6 +821,8 @@ class ViewerForm : Form, IMessageFilter {
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
         try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--qlskin"){ startupQlSkin=args[ai+1]; ai++; } else if(args[ai]=="--qlanim"){ startupQlAnim=args[ai+1]; ai++; } else if(args[ai]=="--qlframe"){ float qf; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qf)) startupQlFrame=qf; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
+        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } } }catch{}
+        if(cliBatchQl){ this.Shown += (ss,e)=>{ try{ RunBatchQlCli(); }catch(Exception ex){ Log("CLI BATCHQL ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
         if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else if(args!=null && args.Length>0 && Directory.Exists(args[0]) && IsQlPlayerDir(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
     }
     void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
@@ -1383,6 +1387,21 @@ class ViewerForm : Form, IMessageFilter {
         };
         foreach(var c in candidates){ try{ var full=Path.GetFullPath(c); if(File.Exists(full)) return full; }catch{} }
         return null;
+    }
+    void RunBatchQlCli(){
+        string proj=FindProjectRoot();
+        string lib=Path.Combine(proj,"dist","weapon-archives","qc-rebuild-qcm1-md3","qcm1");
+        string outDir=string.IsNullOrEmpty(cliBatchOut)?Path.Combine(proj,"dist","weapon-archives","ql-md3-pack"):cliBatchOut;
+        if(!Directory.Exists(lib) && !File.Exists(lib)) throw new Exception("QCM1 library not found: "+lib);
+        string script=FindScript("qc-to-ql-md3.mjs"); if(script==null) throw new Exception("scripts/qc-to-ql-md3.mjs not found");
+        string node="node"; string nodeExe=Path.Combine(exeDir,"app","node","node.exe"); if(File.Exists(nodeExe)) node=nodeExe;
+        string a="\""+script+"\" --lib \""+lib+"\" --out \""+outDir+"\" --quality high --merge smart --scope all --include-champions"+(cliBatchKeepFx?" --keep-fx":"");
+        Log("CLI BATCH QL CMD "+a);
+        var psi=new ProcessStartInfo(node,a); psi.WorkingDirectory=proj; psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
+        var p=Process.Start(psi); var soT=p.StandardOutput.ReadToEndAsync(); var seT=p.StandardError.ReadToEndAsync(); p.WaitForExit();
+        string so=soT.Result, se=seT.Result;
+        Log("CLI BATCH QL OUT "+so.Trim()); if(!string.IsNullOrEmpty(se)) Log("CLI BATCH QL ERR "+se.Trim());
+        try{ Directory.CreateDirectory(outDir); File.WriteAllText(Path.Combine(outDir,"batch-convert.log"), "exit="+p.ExitCode+"\n"+so+"\n"+se); }catch{}
     }
     void ShowBatchQlDialog(){
         try{

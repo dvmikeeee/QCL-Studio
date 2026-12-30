@@ -3,6 +3,17 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.12] - 2026-12-30
+
+### Added
+
+- Non-interactive app batch mode: `ModelViewerNative.exe --batchql [--batchout <dir>] [--keepfx]` runs the same full conversion as Tools -> Batch convert -> QL MD3 (high quality, smart merge, all weapons + 17 champions) and writes `batch-convert.log` into the output folder.
+- Conversion rules documented (pack README + app Help): MD3 tag axis convention, hair/feather alpha-cutout rule, character lighting boost, hand/finger preservation with source vertex weights, rig/skinning coordinates and atlas/texture rules.
+
+### Changed
+
+- Version metadata updated to 1.0.12.
+
 ## [1.0.11] - 2026-12-30
 
 ### Fixed
