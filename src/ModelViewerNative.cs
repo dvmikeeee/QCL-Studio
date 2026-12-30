@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.15.0")]
-[assembly: AssemblyFileVersion("1.0.15.0")]
-[assembly: AssemblyInformationalVersion("1.0.15")]
+[assembly: AssemblyVersion("1.0.16.0")]
+[assembly: AssemblyFileVersion("1.0.16.0")]
+[assembly: AssemblyInformationalVersion("1.0.16")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.15";
+    public const string AppVersion = "1.0.16";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -357,7 +357,7 @@ class ViewerForm : Form, IMessageFilter {
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
-    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel; Button donateBtnMain;
+    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel, donateLabel;
     Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false;
     QlPlayerState qlPlayer=null; string startupQlSkin="", startupQlAnim=""; float startupQlFrame=-1f; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
     string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
@@ -510,11 +510,10 @@ class ViewerForm : Form, IMessageFilter {
         Controls.Add(menu); MainMenuStrip=menu;
         status=new StatusStrip();
         statusLabel=new ToolStripStatusLabel("Ready"){Spring=true, TextAlign=ContentAlignment.MiddleLeft};
-        status.Items.Add(statusLabel); Controls.Add(status);
-        donateBtnMain=new Button{Text="♥ Donate", Width=118, Height=26, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(214,75,42), ForeColor=Color.White, Font=new Font("Segoe UI",9f,FontStyle.Bold), TabStop=false, Cursor=Cursors.Hand, TextAlign=ContentAlignment.MiddleCenter};
-        donateBtnMain.FlatAppearance.BorderSize=1; donateBtnMain.FlatAppearance.BorderColor=Color.FromArgb(255,170,110); donateBtnMain.FlatAppearance.MouseOverBackColor=Color.FromArgb(239,95,60); donateBtnMain.FlatAppearance.MouseDownBackColor=Color.FromArgb(160,52,28);
-        donateBtnMain.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppDonateUrl){UseShellExecute=true}); SetStatus("Donate: " + AppDonateUrl); } catch {} };
-        Controls.Add(donateBtnMain);
+        donateLabel=new ToolStripStatusLabel("♥ Donate"){Alignment=ToolStripItemAlignment.Right, BackColor=Color.FromArgb(214,75,42), ForeColor=Color.White, Font=new Font("Segoe UI",9f,FontStyle.Bold), Padding=new Padding(8,2,8,2), Margin=new Padding(4,1,4,1), ToolTipText="Donate (optional) — support https://qlivers.ru/ and QCL Studio"};
+        donateLabel.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppDonateUrl){UseShellExecute=true}); SetStatus("Donate: " + AppDonateUrl); } catch {} };
+        donateLabel.Paint += (s,e) => { try { using(var b=new SolidBrush(Color.FromArgb(214,75,42))) e.Graphics.FillRectangle(b, new Rectangle(0,0,donateLabel.Width,donateLabel.Height)); TextRenderer.DrawText(e.Graphics, donateLabel.Text, donateLabel.Font, new Rectangle(0,0,donateLabel.Width,donateLabel.Height), Color.White, TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter); } catch {} };
+        status.Items.Add(statusLabel); status.Items.Add(donateLabel); Controls.Add(status);
         bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
         var logTop = new Panel{Dock=DockStyle.Top, Height=28};
         var lblLog = new Label{Text="Log", ForeColor=Color.Gainsboro, Dock=DockStyle.Left, Width=80};
@@ -736,8 +735,6 @@ class ViewerForm : Form, IMessageFilter {
         Controls.Add(animPanel);
         Controls.Add(accessoriesPanel);
 
-        Action placeDonate = ()=>{ try{ int bh = 26; int x = Math.Max(8, this.ClientSize.Width - donateBtnMain.Width - 10); int y = Math.Max(menu.Height + 4, this.ClientSize.Height - bh - 2); donateBtnMain.Location = new Point(x, y); donateBtnMain.BringToFront(); }catch{} };
-
         Action resetLayout = ()=>{ try{
             left.Size=new Size(340, Math.Max(260, this.ClientSize.Height-260));
             left.Location=new Point(10,40);
@@ -757,11 +754,10 @@ class ViewerForm : Form, IMessageFilter {
             // skinsPanel / accessoriesPanel / animPanel visibility controlled by model type
             SetDoubleBuffered(left); SetDoubleBuffered(bottom); SetDoubleBuffered(detailsPanel); SetDoubleBuffered(toolsPanel); SetDoubleBuffered(skinsPanel); SetDoubleBuffered(accessoriesPanel); SetDoubleBuffered(animPanel);
             left.BringToFront(); toolsPanel.BringToFront(); detailsPanel.BringToFront(); skinsPanel.BringToFront(); animPanel.BringToFront(); accessoriesPanel.BringToFront(); bottom.BringToFront();
-            placeDonate();
             Log("LAYOUT files="+files.Items.Count);
         }catch(Exception ex){ Log("LAYOUT ERR "+ex.Message); } };
         this.Shown += (ss,e)=>resetLayout();
-        this.Resize += (ss,e)=>{ try{ detailsPanel.Location = new Point(Math.Max(10, this.ClientSize.Width - detailsPanel.Width - 10), 40); bottom.Location = new Point(bottom.Location.X, Math.Max(60, this.ClientSize.Height - bottom.Height - 60)); detailsPanel.BringToFront(); bottom.BringToFront(); placeDonate(); }catch{} };
+        this.Resize += (ss,e)=>{ try{ detailsPanel.Location = new Point(Math.Max(10, this.ClientSize.Width - detailsPanel.Width - 10), 40); bottom.Location = new Point(bottom.Location.X, Math.Max(60, this.ClientSize.Height - bottom.Height - 60)); detailsPanel.BringToFront(); bottom.BringToFront(); }catch{} };
 
         MakeDraggable(detailsPanel, detailsTop);
         MakeDraggable(bottom, logTop);

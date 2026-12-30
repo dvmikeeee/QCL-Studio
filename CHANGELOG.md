@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.16] - 2026-12-30
+
+### Changed
+
+- Donate button returned to the status bar (right side) as a colored status item: bright orange background with white bold text so it stands out from the dark panel.
+- Version metadata updated to 1.0.16.
+
 ## [1.0.15] - 2026-12-30
 
 ### Changed
