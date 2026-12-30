@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.15] - 2026-12-30
+
+### Changed
+
+- App Donate button moved to a dedicated bright orange button in the bottom-right corner (white bold text, visible above the dark status bar, repositions on resize).
+- Version metadata updated to 1.0.15.
+
 ## [1.0.14] - 2026-12-30
 
 ### Added
