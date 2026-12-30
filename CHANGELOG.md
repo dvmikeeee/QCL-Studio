@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.4.3] - 2026-12-30
+
+### Fixed
+
+- `Tools / Actions` panel height was fixed to 360 px while its 15 stacked controls need ~425 px, so lower buttons (`Hide/Show selected surface`, `Screenshot (F12)`, `Batch convert → QL MD3...`) were clipped. The panel now sizes to fit its contents (430–500 px, bounded by the log panel), and all 15 action controls are visible.
+- Version metadata updated to 1.4.3.
+
 ## [1.4.2] - 2026-12-30
 
 ### Fixed

@@ -20,9 +20,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.4.2.0")]
-[assembly: AssemblyFileVersion("1.4.2.0")]
-[assembly: AssemblyInformationalVersion("1.4.2")]
+[assembly: AssemblyVersion("1.4.3.0")]
+[assembly: AssemblyFileVersion("1.4.3.0")]
+[assembly: AssemblyInformationalVersion("1.4.3")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -485,7 +485,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.4.2";
+    public const string AppVersion = "1.4.3";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -908,10 +908,13 @@ class ViewerForm : Form, IMessageFilter {
         Action resetLayout = ()=>{ try{
             left.Size=new Size(340, Math.Max(260, this.ClientSize.Height-260));
             left.Location=new Point(10,40);
-            toolsPanel.Size=new Size(340, 360);
-            toolsPanel.Location=new Point(360,40);
             bottom.Size=new Size(Math.Max(500, this.ClientSize.Width-740), 180);
             bottom.Location=new Point(360, Math.Max(60, this.ClientSize.Height-bottom.Height-60));
+            // Tools panel has 15 stacked controls (~425 px content + 28 px title). Keep the full action list visible;
+            // fit above the log panel when the window allows it, otherwise keep the required minimum height.
+            int toolsH = Math.Min(500, Math.Max(430, bottom.Location.Y - 50));
+            toolsPanel.Size=new Size(340, toolsH);
+            toolsPanel.Location=new Point(360,40);
             detailsPanel.Size=new Size(320,260);
             detailsPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-detailsPanel.Width-10),40);
             skinsPanel.Size=new Size(320,220);
