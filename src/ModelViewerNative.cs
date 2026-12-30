@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.9.0")]
-[assembly: AssemblyFileVersion("1.0.9.0")]
-[assembly: AssemblyInformationalVersion("1.0.9")]
+[assembly: AssemblyVersion("1.0.10.0")]
+[assembly: AssemblyFileVersion("1.0.10.0")]
+[assembly: AssemblyInformationalVersion("1.0.10")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -124,6 +124,7 @@ class Surface {
     public bool Accessory=false;
     public bool Hoverboard=false;
     public bool IsHair=false;
+    public int PartRole=0;
     public float[] HairSway=null;
     public int AnimNode=-1;
     public List<float[]> Normals=new List<float[]>();
@@ -188,6 +189,7 @@ class Model {
     public float MinX,MinY,MinZ,MaxX,MaxY,MaxZ; public int FrameCount=1; public int CurrentFrame=0;
     public int FireAxis=-1; public int FireDir=1; public float[] FireMuzzle=null;
     public float[] TagFlash=null; public float[] TagWeapon=null;
+    public List<Dictionary<string,float[]>> FrameTags=new List<Dictionary<string,float[]>>();
     public AnimData Anim=null;
     public ChampRig Rig=null;
     public void CalcBounds(){ MinX=MinY=MinZ=1e9f; MaxX=MaxY=MaxZ=-1e9f; foreach(var s in Surfaces) foreach(var v in s.Verts){ if(v[0]<MinX)MinX=v[0]; if(v[1]<MinY)MinY=v[1]; if(v[2]<MinZ)MinZ=v[2]; if(v[0]>MaxX)MaxX=v[0]; if(v[1]>MaxY)MaxY=v[1]; if(v[2]>MaxZ)MaxZ=v[2]; } if(MinX>MaxX){MinX=MinY=MinZ=-1;MaxX=MaxY=MaxZ=1;} }
@@ -207,6 +209,20 @@ class ChampClipData {
     public int[] StaticTIdx=null; public int[] DynTIdx=null; public float[][] StaticT=null; public float[][][] TransFrames=null;
 }
 
+class QlAnimClip { public string Name=""; public int Start=0, Num=1, Loop=0, Fps=15; }
+class QlPlayerState {
+    public bool Active=false; public string Dir="", Name="";
+    public Model Lower=null, Upper=null, Head=null;
+    public bool UseTags=false;
+    public List<QlAnimClip> Clips=new List<QlAnimClip>();
+    public List<string> Skins=new List<string>();
+    public string CurrentSkin="";
+    public QlAnimClip CurrentClip=null;
+    public int ClipFrame=0; public double ClipTime=0; public bool Playing=false;
+    public int TorsoStart=-1, LegsStart=-1, Skip=0;
+    public int HoldLowerCfg=0, HoldUpperCfg=0;
+    public int LowerFrame=-1, UpperFrame=-1, HeadFrame=-1;
+}
 class AccessoryDef { public string Item=""; public string Slot=""; public float Scale=1f; public string Kind="item"; }
 class AnimClip { public string Name=""; public float Start,End,Len,Time; }
 class AnimObject { public float[] T=new float[]{0,0,0}; public float[] R=new float[]{1,0,0,0}; public float[] S=new float[]{1,1,1}; public float[] PT,PR,PS; public float V=1f; public float[] PV; }
@@ -331,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.9";
+    public const string AppVersion = "1.0.10";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -340,7 +356,8 @@ class ViewerForm : Form, IMessageFilter {
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
     MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel;
-    Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel; ListBox files, variants, skinsList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
+    Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false;
+    QlPlayerState qlPlayer=null; string startupQlSkin="", startupQlAnim=""; float startupQlFrame=-1f; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
     string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
     Color themeBg = Color.FromArgb(24,28,34);
     Color themePanel = Color.FromArgb(40,40,46);
@@ -376,7 +393,7 @@ class ViewerForm : Form, IMessageFilter {
     class WFxFlash { public float X,Y,Z,Age,Life,Size,R,G,B,VX,VY,VZ; public string Kind="muzzle"; }
     class WFxShell { public float X,Y,Z,VX,VY,VZ,Age,Life,Rot,RotSpeed,AX,AY,AZ; }
     bool useLighting=true, useNormalMaps=true, invertNormalY=true, useOriginalScale=false;
-    ToolStripMenuItem miSkinsMenu, miCompanionMenu, miAccessoriesMenu; Dictionary<string,uint> texLookupCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
+    ToolStripMenuItem miSkinsMenu, miCompanionMenu, miAccessoriesMenu, miAnimationsMenu; Dictionary<string,uint> texLookupCache = new Dictionary<string,uint>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, Dictionary<string,string>> texIndexByRoot = new Dictionary<string, Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
     Dictionary<string,string> GetTexIndex(string root){
         lock(texIndexByRoot){ Dictionary<string,string> hit; if(texIndexByRoot.TryGetValue(root, out hit)) return hit; }
@@ -415,6 +432,7 @@ class ViewerForm : Form, IMessageFilter {
             " - 106 third-person weapons and all 17 champions (head/upper/lower parts).\r\n" +
             " - Champion skins, vanity accessories, companions, hoverboard skins and hair (alpha cutout, wind sway).\r\n" +
             " - Rig/skin animation playback, rest pose, idle/shoot/reload weapon animation.\r\n" +
+            " - Quake Live player assembly (lower/upper/head parts + tags), game skins panel and animation.cfg clip panel (BOTH/TORSO/LEGS tracks).\r\n" +
             " - Correct assembly: LOD0 selection, authored block-bound placement, animation bind matrices, winding.\r\n" +
             " - Smooth crease-aware normals, normal/specular/emissive maps, studio lighting.\r\n" +
             " - Internal FX/liquid shader (portal, energy fields, water tanks, lava, dark-matter orb layers); external FX filtered.\r\n" +
@@ -653,7 +671,7 @@ class ViewerForm : Form, IMessageFilter {
         glHost.Paint+=(ss,e)=>RenderGL(); glHost.Resize+=(ss2,e2)=>{ if(hdc!=IntPtr.Zero){ SetupProjection(); glHost.Invalidate(); } };
 
         AllowDrop=true; DragEnter+=(ss,e)=>{ if(e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect=DragDropEffects.Copy; };
-        DragDrop+=(ss,e)=>{ var fs=(string[])e.Data.GetData(DataFormats.FileDrop); if(fs!=null && fs.Length>0){ if(Directory.Exists(fs[0])){ GoToDir(fs[0], true); } else if(File.Exists(fs[0])) { TryLoad(fs[0]); GoToDir(Path.GetDirectoryName(fs[0]), true); } } };
+        DragDrop+=(ss,e)=>{ var fs=(string[])e.Data.GetData(DataFormats.FileDrop); if(fs!=null && fs.Length>0){ if(Directory.Exists(fs[0])){ if(IsQlPlayerDir(fs[0])){ TryLoad(fs[0]); } GoToDir(fs[0], true); } else if(File.Exists(fs[0])) { TryLoad(fs[0]); GoToDir(Path.GetDirectoryName(fs[0]), true); } } };
 
         // Skins panel (shown for champions)
         skinsPanel = new Panel{Width=320, Height=260, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle, Visible=false};
@@ -679,11 +697,25 @@ class ViewerForm : Form, IMessageFilter {
         accessoriesPanel.Controls.Add(accessoriesList); accessoriesPanel.Controls.Add(accHint); accessoriesPanel.Controls.Add(accTitle);
         accessoriesPanel.Controls.SetChildIndex(accessoriesList,0); accessoriesPanel.Controls.SetChildIndex(accHint,1); accessoriesPanel.Controls.SetChildIndex(accTitle,2);
 
+        // Animations panel (Quake Live player animation.cfg clips)
+        animPanel = new Panel{Width=320, Height=260, BackColor=Color.FromArgb(235,24,28,34), AutoScroll=false, BorderStyle=BorderStyle.FixedSingle, Visible=false};
+        var animTitle = new Panel{Dock=DockStyle.Top, Height=28, BackColor=Color.FromArgb(40,40,46)};
+        var animTitleLbl = new Label{Text="  Animations (Quake Live)", Dock=DockStyle.Fill, ForeColor=Color.White, Font=new Font("Segoe UI", 9, FontStyle.Bold), TextAlign=ContentAlignment.MiddleLeft};
+        animTitle.Controls.Add(animTitleLbl);
+        animList = new ListBox{Dock=DockStyle.Fill, IntegralHeight=false, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro};
+        animList.SelectedIndexChanged += (ss,e)=>{ if(fillingAnimList || qlPlayer==null) return; int i=animList.SelectedIndex; if(i>=0 && i<qlPlayer.Clips.Count) PlayQlClip(qlPlayer.Clips[i], true); };
+        animList.DoubleClick += (ss,e)=>{ if(fillingAnimList || qlPlayer==null) return; int i=animList.SelectedIndex; if(i>=0 && i<qlPlayer.Clips.Count) PlayQlClip(qlPlayer.Clips[i], true); };
+        AttachCopyMenu(animList);
+        var animHint = new Label{Text="Click clip to play (game animation.cfg)", Dock=DockStyle.Top, Height=18, ForeColor=Color.DarkGray};
+        animPanel.Controls.Add(animList); animPanel.Controls.Add(animHint); animPanel.Controls.Add(animTitle);
+        animPanel.Controls.SetChildIndex(animList,0); animPanel.Controls.SetChildIndex(animHint,1); animPanel.Controls.SetChildIndex(animTitle,2);
+
         Controls.Add(detailsPanel);
         Controls.Add(bottom);
         Controls.Add(left);
         Controls.Add(toolsPanel);
         Controls.Add(skinsPanel);
+        Controls.Add(animPanel);
         Controls.Add(accessoriesPanel);
 
         Action resetLayout = ()=>{ try{
@@ -697,12 +729,14 @@ class ViewerForm : Form, IMessageFilter {
             detailsPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-detailsPanel.Width-10),40);
             skinsPanel.Size=new Size(320,220);
             skinsPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-skinsPanel.Width-10), 310);
+            animPanel.Size=new Size(320,240);
+            animPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-animPanel.Width-10), 540);
             accessoriesPanel.Size=new Size(320,240);
             accessoriesPanel.Location=new Point(Math.Max(10,this.ClientSize.Width-accessoriesPanel.Width-10), 540);
             left.Visible=bottom.Visible=detailsPanel.Visible=toolsPanel.Visible=true;
-            // skinsPanel / accessoriesPanel visibility controlled by model type
-            SetDoubleBuffered(left); SetDoubleBuffered(bottom); SetDoubleBuffered(detailsPanel); SetDoubleBuffered(toolsPanel); SetDoubleBuffered(skinsPanel); SetDoubleBuffered(accessoriesPanel);
-            left.BringToFront(); toolsPanel.BringToFront(); detailsPanel.BringToFront(); skinsPanel.BringToFront(); accessoriesPanel.BringToFront(); bottom.BringToFront();
+            // skinsPanel / accessoriesPanel / animPanel visibility controlled by model type
+            SetDoubleBuffered(left); SetDoubleBuffered(bottom); SetDoubleBuffered(detailsPanel); SetDoubleBuffered(toolsPanel); SetDoubleBuffered(skinsPanel); SetDoubleBuffered(accessoriesPanel); SetDoubleBuffered(animPanel);
+            left.BringToFront(); toolsPanel.BringToFront(); detailsPanel.BringToFront(); skinsPanel.BringToFront(); animPanel.BringToFront(); accessoriesPanel.BringToFront(); bottom.BringToFront();
             Log("LAYOUT files="+files.Items.Count);
         }catch(Exception ex){ Log("LAYOUT ERR "+ex.Message); } };
         this.Shown += (ss,e)=>resetLayout();
@@ -713,6 +747,7 @@ class ViewerForm : Form, IMessageFilter {
         MakeDraggable(left, browserTitle);
         MakeDraggable(toolsPanel, toolsTitle);
         MakeDraggable(skinsPanel, skinsTitle);
+        MakeDraggable(animPanel, animTitle);
         MakeDraggable(accessoriesPanel, accTitle);
 
         // View menu
@@ -724,9 +759,12 @@ class ViewerForm : Form, IMessageFilter {
         var miSkins = new ToolStripMenuItem("Skins panel") { Checked = false, CheckOnClick = true };
         var miCompanion = new ToolStripMenuItem("Companion (drone / turret)") { Checked = showCompanion, CheckOnClick = true };
         var miAccessories = new ToolStripMenuItem("Accessories panel") { Checked = false, CheckOnClick = true };
+        var miAnimations = new ToolStripMenuItem("Animations panel") { Checked = false, CheckOnClick = true };
         miSkinsMenu = miSkins;
         miCompanionMenu = miCompanion;
         miAccessoriesMenu = miAccessories;
+        miAnimationsMenu = miAnimations;
+        miAnimations.CheckedChanged += (ss,e)=>{ if(animPanel!=null) animPanel.Visible = miAnimations.Checked; if(animPanel!=null) animPanel.BringToFront(); };
         miAccessories.CheckedChanged += (ss,e)=>{ if(accessoriesPanel!=null) accessoriesPanel.Visible = miAccessories.Checked; if(accessoriesPanel!=null) accessoriesPanel.BringToFront(); };
         miCompanion.CheckedChanged += (ss,e)=>{ showCompanion = miCompanion.Checked; UpdateCompanionVisibility(); };
         miFiles.CheckedChanged += (ss,e)=>{ left.Visible = miFiles.Checked; };
@@ -739,11 +777,12 @@ class ViewerForm : Form, IMessageFilter {
         view.DropDownItems.Add(miLog);
         view.DropDownItems.Add(miDetails);
         view.DropDownItems.Add(miSkins);
+        view.DropDownItems.Add(miAnimations);
         view.DropDownItems.Add(miCompanion);
         view.DropDownItems.Add(miAccessories);
         view.DropDownItems.Add(new ToolStripSeparator());
         var miReset = new ToolStripMenuItem("Reset panel layout");
-        miReset.Click += (ss,e)=>{ resetLayout(); miFiles.Checked=miTools.Checked=miLog.Checked=miDetails.Checked=true; miSkins.Checked=false; };
+        miReset.Click += (ss,e)=>{ resetLayout(); miFiles.Checked=miTools.Checked=miLog.Checked=miDetails.Checked=true; miSkins.Checked=false; miAnimations.Checked=false; };
         view.DropDownItems.Add(miReset);
         view.DropDownItems.Add(new ToolStripSeparator());
         var miLighting = new ToolStripMenuItem("Lighting / normal-map shading") { Checked = true, CheckOnClick = true };
@@ -779,8 +818,8 @@ class ViewerForm : Form, IMessageFilter {
 
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
-        try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
-        if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
+        try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--qlskin"){ startupQlSkin=args[ai+1]; ai++; } else if(args[ai]=="--qlanim"){ startupQlAnim=args[ai+1]; ai++; } else if(args[ai]=="--qlframe"){ float qf; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qf)) startupQlFrame=qf; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
+        if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else if(args!=null && args.Length>0 && Directory.Exists(args[0]) && IsQlPlayerDir(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
     }
     void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
     void SetStatus(string s){ statusLabel.Text=s; Log(s); }
@@ -1037,6 +1076,8 @@ class ViewerForm : Form, IMessageFilter {
     }
     void RefreshChampionSkins(string modelPath){
         try{
+            if(qlPlayer!=null){ RefreshQlPlayerSkins(); RefreshQlPlayerAnimPanel(); return; }
+            if(animPanel!=null){ animPanel.Visible=false; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=false; }
             if(skinsList==null) return;
             skinsList.Items.Clear();
             var baseName = model!=null ? (model.Name ?? Path.GetFileNameWithoutExtension(modelPath)) : Path.GetFileNameWithoutExtension(modelPath);
@@ -1272,6 +1313,10 @@ class ViewerForm : Form, IMessageFilter {
                 int pi; if(parts.Length>0 && int.TryParse(parts[0], out pi)) ApplyWeaponColor(pi);
                 return;
             }
+            if(qlPlayer!=null && sel.StartsWith("[qlskin] ")){
+                ApplyQlPlayerSkin(sel.Substring(9).Trim());
+                return;
+            }
             if(sel.StartsWith("[skin] ")){
                 var pth = sel.Substring(7).Trim();
                 if(File.Exists(pth)) { ApplySkinFile(pth); FillDetails(); SetStatus("Skin applied: "+pth); }
@@ -1447,6 +1492,30 @@ class ViewerForm : Form, IMessageFilter {
         if(!float.IsNaN(startupYaw)) yaw=startupYaw;
         if(!float.IsNaN(startupPitch)) pitch=startupPitch;
         SetupProjection();
+        if(qlPlayer!=null){
+            currentModelPath=qlPlayer.Dir;
+            if(float.IsNaN(startupYaw)) yaw=-65f;
+            if(float.IsNaN(startupPitch)) pitch=12f;
+            wProfile=null; animCur=null; clipCur=null; animDeltas=null; animVisible=null; champAnim=false; champClip=null; autoFire=false; autoAttack=false; animPlaying=false;
+            if(!string.IsNullOrEmpty(startupQlSkin)) ApplyQlPlayerSkin(startupQlSkin);
+            if(!string.IsNullOrEmpty(startupQlAnim) && qlPlayer.Clips.Count>0){
+                QlAnimClip hit=null;
+                foreach(var cc in qlPlayer.Clips){ if(string.Equals(cc.Name,startupQlAnim,StringComparison.OrdinalIgnoreCase) || cc.Name.IndexOf(startupQlAnim,StringComparison.OrdinalIgnoreCase)>=0){ hit=cc; break; } }
+                if(hit!=null) PlayQlClip(hit,true);
+            }
+            if(startupQlFrame>=0f && qlPlayer.CurrentClip!=null){ qlPlayer.Playing=false; ApplyQlPlayerClipFrame((int)Math.Round(startupQlFrame)); }
+            activeAccessorySlot.Clear(); activeAccessorySurfaces.Clear(); accessoryDefs.Clear();
+            if(accessoriesPanel!=null) accessoriesPanel.Visible=false;
+            if(miAccessoriesMenu!=null) miAccessoriesMenu.Checked=false;
+            FillDetails();
+            RefreshQlPlayerSkins(); RefreshQlPlayerAnimPanel();
+            if(btnAnimPlay!=null) btnAnimPlay.Text = qlPlayer.Playing?"Pause":"Play";
+            animLast=DateTime.UtcNow;
+            UpdateAnimLabel(); glHost.Invalidate();
+            SetStatus("QL Player: "+qlPlayer.Name+" | surfaces="+model.Surfaces.Count+" | tris="+model.Surfaces.Sum(sr=>sr.Tris.Count)+" | clips="+qlPlayer.Clips.Count+" | skin="+qlPlayer.CurrentSkin);
+            Log("QL LOADED "+qlPlayer.Name+" skin="+qlPlayer.CurrentSkin+" clip="+(qlPlayer.CurrentClip!=null?qlPlayer.CurrentClip.Name:"-")+" playing="+qlPlayer.Playing);
+            return;
+        }
         AutoApplySkinsAndMaterials(path);
         InitWeaponFire(model);
         InitAnim();
@@ -1569,7 +1638,323 @@ class ViewerForm : Form, IMessageFilter {
         try { info.Text = model.Name + " | " + model.Surfaces.Count + " surfaces | " + model.Surfaces.Sum(s=>s.Tris.Count) + " tris | frames=" + model.FrameCount; } catch {}
         fillingDetails=false;
     }
+    /* ---------- Quake Live player models: lower/upper/head parts, skins, animation.cfg ---------- */
+    static bool IsQlPlayerDir(string dir){
+        try{
+            if(string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+            return File.Exists(Path.Combine(dir,"lower.md3")) && File.Exists(Path.Combine(dir,"upper.md3")) && File.Exists(Path.Combine(dir,"head.md3"));
+        }catch{ return false; }
+    }
+    string FindQlPlayerDir(string path){
+        try{
+            if(string.IsNullOrEmpty(path)) return null;
+            if(Directory.Exists(path)) return IsQlPlayerDir(path)?Path.GetFullPath(path):null;
+            var dir=Path.GetDirectoryName(path); if(!IsQlPlayerDir(dir)) return null;
+            var fn=Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if(fn=="lower"||fn=="upper"||fn=="head"||fn.StartsWith("lower_")||fn.StartsWith("upper_")||fn.StartsWith("head_")) return Path.GetFullPath(dir);
+        }catch{}
+        return null;
+    }
+    static float[] QlIdentity(){ return new float[]{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}; }
+    static float[] QlMatMul(float[] a,float[] b){
+        var o=new float[16];
+        for(int r=0;r<4;r++) for(int c=0;c<4;c++){ float sum=0; for(int k=0;k<4;k++) sum+=a[r*4+k]*b[k*4+c]; o[r*4+c]=sum; }
+        return o;
+    }
+    static void QlXform(float[] m,float x,float y,float z,out float ox,out float oy,out float oz){
+        ox=m[0]*x+m[1]*y+m[2]*z+m[3]; oy=m[4]*x+m[5]*y+m[6]*z+m[7]; oz=m[8]*x+m[9]*y+m[10]*z+m[11];
+    }
+    float[] QlTagMat(Model m,int frame,string name){
+        if(m!=null && m.FrameTags!=null && m.FrameTags.Count>0){
+            int fi=Math.Max(0,Math.Min(m.FrameTags.Count-1,frame)); var d=m.FrameTags[fi]; float[] mat;
+            if(d!=null && d.TryGetValue(name,out mat)) return mat;
+        }
+        return QlIdentity();
+    }
+    static float[] ConvertQlTagMat(float[] m){
+        // Coordinate change is cyclic Z-up -> Y-up: p' = R p, (x,y,z) -> (y,z,x).
+        // A transform in the new space is M' = R * M * R^T.
+        float[] R ={0,1,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,1};
+        float[] Rt={0,0,1,0, 1,0,0,0, 0,1,0,0, 0,0,0,1};
+        return QlMatMul(QlMatMul(R,m),Rt);
+    }
+    static void ConvertQlPartToYUp(Model part){
+        if(part==null) return;
+        foreach(var s in part.Surfaces){
+            foreach(var fr in s.Frames){
+                for(int i=0;i<fr.Length;i++){
+                    var v=fr[i]; float x=v[0],y=v[1],z=v[2]; v[0]=y; v[1]=z; v[2]=x;
+                }
+            }
+            if(s.Frames.Count>0) s.Verts=new List<float[]>(s.Frames[0]);
+            s.ComputeNormals();
+        }
+        foreach(var dict in part.FrameTags){
+            if(dict==null) continue;
+            foreach(var key in new List<string>(dict.Keys)) dict[key]=ConvertQlTagMat(dict[key]);
+        }
+        part.CalcBounds();
+    }
+    Dictionary<string,string> ParseQlSkinMap(string path){
+        var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        try{
+            if(!File.Exists(path)) return map;
+            foreach(var raw in File.ReadAllLines(path)){
+                var line=raw; int c=line.IndexOf(','); if(c<0) continue;
+                var k=line.Substring(0,c).Trim(); var v=line.Substring(c+1).Trim();
+                if(k.Length==0 || v.Length==0) continue;
+                map[k]=v; map[Path.GetFileNameWithoutExtension(k)]=v;
+            }
+        }catch(Exception ex){ Log("QL SKIN READ ERR "+path+" "+ex.Message); }
+        return map;
+    }
+    void ParseQlAnimationCfg(QlPlayerState q){
+        try{
+            string cfg=Path.Combine(q.Dir,"animation.cfg"); if(!File.Exists(cfg)) return;
+            foreach(var raw in File.ReadAllLines(cfg)){
+                var line=raw.Trim(); if(line.Length==0 || line.StartsWith("//")) continue;
+                var mm=System.Text.RegularExpressions.Regex.Match(line, @"^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*(?://\s*(\S+))?");
+                if(!mm.Success) continue;
+                int st,nu,lo,fs;
+                if(!int.TryParse(mm.Groups[1].Value, out st)) continue;
+                if(!int.TryParse(mm.Groups[2].Value, out nu)) continue;
+                if(!int.TryParse(mm.Groups[3].Value, out lo)) continue;
+                if(!int.TryParse(mm.Groups[4].Value, out fs)) continue;
+                var c=new QlAnimClip{Start=st, Num=Math.Max(1,nu), Loop=Math.Max(0,lo), Fps=Math.Max(1,fs), Name=mm.Groups[5].Success?mm.Groups[5].Value.Trim():("CLIP_"+q.Clips.Count)};
+                q.Clips.Add(c);
+            }
+            foreach(var c in q.Clips){
+                var up=c.Name.ToUpperInvariant();
+                if(up.StartsWith("TORSO_") && q.TorsoStart<0) q.TorsoStart=c.Start;
+                if(up.StartsWith("LEGS_") && q.LegsStart<0) q.LegsStart=c.Start;
+            }
+            if(q.TorsoStart>=0 && q.LegsStart>q.TorsoStart) q.Skip=q.LegsStart-q.TorsoStart;
+            QlAnimClip idle=null, stand=null, stand2=null, anyLegs=null, anyTorso=null;
+            foreach(var c in q.Clips){
+                var up=c.Name.ToUpperInvariant();
+                if(up=="LEGS_IDLE" && idle==null) idle=c;
+                if(up=="TORSO_STAND" && stand==null) stand=c;
+                if(up=="TORSO_STAND2" && stand2==null) stand2=c;
+                if(up.StartsWith("LEGS_") && anyLegs==null) anyLegs=c;
+                if(up.StartsWith("TORSO_") && anyTorso==null) anyTorso=c;
+            }
+            q.HoldLowerCfg = idle!=null?idle.Start:(anyLegs!=null?anyLegs.Start:0);
+            q.HoldUpperCfg = stand!=null?stand.Start:(stand2!=null?stand2.Start:(anyTorso!=null?anyTorso.Start:0));
+            Log("QL ANIMCFG "+q.Name+" clips="+q.Clips.Count+" torsoStart="+q.TorsoStart+" legsStart="+q.LegsStart+" skip="+q.Skip+" holdLower="+q.HoldLowerCfg+" holdUpper="+q.HoldUpperCfg);
+        }catch(Exception ex){ Log("QL ANIMCFG ERR "+ex.Message); }
+    }
+    QlAnimClip PickQlIdleClip(QlPlayerState q){
+        if(q==null || q.Clips==null || q.Clips.Count==0) return null;
+        QlAnimClip firstLegs=null, firstTorso=null;
+        foreach(var c in q.Clips){
+            var up=c.Name.ToUpperInvariant();
+            if(up=="LEGS_IDLE") return c;
+            if(up.StartsWith("LEGS_") && firstLegs==null) firstLegs=c;
+            if(up.StartsWith("TORSO_") && firstTorso==null) firstTorso=c;
+        }
+        return firstLegs ?? firstTorso ?? q.Clips[0];
+    }
+    void BuildQlPlayerSkins(QlPlayerState q){
+        q.Skins.Clear(); var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var role in new[]{"lower","upper","head"}){
+            try{
+                foreach(var f in Directory.GetFiles(q.Dir, role+"_*.skin")){
+                    var fn=Path.GetFileNameWithoutExtension(f);
+                    if(fn.Length<=role.Length+1) continue;
+                    var suffix=fn.Substring(role.Length+1);
+                    if(seen.Add(suffix)) q.Skins.Add(suffix);
+                }
+                if(File.Exists(Path.Combine(q.Dir,role+".skin")) && seen.Add("default")) q.Skins.Add("default");
+            }catch{}
+        }
+        q.Skins.Sort(delegate(string a,string b){
+            if(string.Equals(a,"default",StringComparison.OrdinalIgnoreCase)) return -1;
+            if(string.Equals(b,"default",StringComparison.OrdinalIgnoreCase)) return 1;
+            return StringComparer.OrdinalIgnoreCase.Compare(a,b);
+        });
+    }
+    string FindQlPlayerSkinFile(QlPlayerState q,string role,string skin){
+        try{
+            string p=Path.Combine(q.Dir, role+"_"+skin+".skin");
+            if(File.Exists(p)) return p;
+            string single=Path.Combine(q.Dir, role+".skin");
+            if(File.Exists(single) && (string.Equals(skin,"default",StringComparison.OrdinalIgnoreCase) || q.Skins.Count<=1)) return single;
+            string def=Path.Combine(q.Dir, role+"_default.skin");
+            if(File.Exists(def)) return def;
+            if(File.Exists(single)) return single;
+        }catch{}
+        return null;
+    }
+    int MapQlLowerCfg(QlPlayerState q,int cfg){
+        int f=cfg; if(q.Skip>0 && cfg>=q.LegsStart) f=cfg-q.Skip;
+        return Math.Max(0,Math.Min(q.Lower.FrameCount-1,f));
+    }
+    void ApplyQlPlayerSkin(string skin){
+        var qp=qlPlayer; if(qp==null || model==null || string.IsNullOrEmpty(skin)) return;
+        int applied=0;
+        foreach(var role in new[]{"lower","upper","head"}){
+            int roleId=role=="lower"?0:(role=="upper"?1:2);
+            var skinPath=FindQlPlayerSkinFile(qp,role,skin); if(string.IsNullOrEmpty(skinPath)) continue;
+            var map=ParseQlSkinMap(skinPath);
+            foreach(var srf in model.Surfaces){
+                if(srf.PartRole!=roleId) continue;
+                string v=null; var key=srf.Name??"";
+                if(!map.TryGetValue(key,out v)) map.TryGetValue(Path.GetFileNameWithoutExtension(key),out v);
+                if(v==null) { var sh=srf.TexName??""; if(sh.Length>0) map.TryGetValue(sh,out v); }
+                if(v==null) continue;
+                var clean=v.Replace('\\','/');
+                var texName=Path.GetFileNameWithoutExtension(clean);
+                string tpath=FindQlTexturePath(qp.Dir, clean);
+                uint id=(tpath!=null)?LoadTextureOpaque(tpath):TryLoadTexture(qp.Dir, texName, texName);
+                if(id!=0){ srf.TexId=id; srf.TexName=texName; srf.OriginalTexId=id; srf.OriginalTexName=texName; srf.NormalId=0; applied++; }
+            }
+        }
+        qp.CurrentSkin=skin;
+        FillDetails();
+        glHost.Invalidate();
+        SetStatus("QL skin: "+skin+" ("+applied+" surfaces)");
+        Log("QL SKIN "+qp.Name+" skin="+skin+" applied="+applied);
+    }
+    void RefreshQlPlayerSkins(){
+        try{
+            if(skinsList==null || qlPlayer==null) return;
+            skinsList.Items.Clear();
+            if(qlPlayer.Skins.Count==0){ if(miSkinsMenu!=null) miSkinsMenu.Checked=false; if(skinsPanel!=null) skinsPanel.Visible=false; return; }
+            int sel=-1;
+            for(int i=0;i<qlPlayer.Skins.Count;i++){
+                var s=qlPlayer.Skins[i]; skinsList.Items.Add("[qlskin] "+s);
+                if(string.Equals(s, qlPlayer.CurrentSkin, StringComparison.OrdinalIgnoreCase)) sel=i;
+            }
+            if(sel>=0) skinsList.SelectedIndex=sel;
+            if(miSkinsMenu!=null) miSkinsMenu.Checked=true;
+            if(skinsPanel!=null){ skinsPanel.Visible=true; skinsPanel.BringToFront(); }
+            Log("QL SKINS "+qlPlayer.Name+": "+string.Join(",", qlPlayer.Skins.ToArray()));
+        }catch(Exception ex){ Log("QL SKINS ERR "+ex.Message); }
+    }
+    void RefreshQlPlayerAnimPanel(){
+        try{
+            if(animPanel==null || animList==null) return;
+            fillingAnimList=true;
+            animList.Items.Clear();
+            if(qlPlayer==null || qlPlayer.Clips.Count==0){
+                animPanel.Visible=false; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=false; fillingAnimList=false; return;
+            }
+            int sel=-1;
+            for(int i=0;i<qlPlayer.Clips.Count;i++){
+                var c=qlPlayer.Clips[i];
+                animList.Items.Add(c.Name+"   ["+c.Start+".."+(c.Start+c.Num-1)+"] "+c.Fps+"fps"+(c.Loop>0?" loop="+c.Loop:" once"));
+                if(qlPlayer.CurrentClip!=null && ReferenceEquals(c, qlPlayer.CurrentClip)) sel=i;
+            }
+            if(sel<0 && qlPlayer.CurrentClip!=null) sel=qlPlayer.Clips.IndexOf(qlPlayer.CurrentClip);
+            if(sel>=0) animList.SelectedIndex=sel;
+            animPanel.Visible=true; if(miAnimationsMenu!=null) miAnimationsMenu.Checked=true;
+            animPanel.BringToFront();
+            fillingAnimList=false;
+        }catch(Exception ex){ fillingAnimList=false; Log("QL ANIM PANEL ERR "+ex.Message); }
+    }
+    void ApplyQlPlayerPose(int lf,int uf,int hf){
+        var qp=qlPlayer; if(qp==null || model==null) return;
+        lf=Math.Max(0,Math.Min(qp.Lower.FrameCount-1,lf));
+        uf=Math.Max(0,Math.Min(qp.Upper.FrameCount-1,uf));
+        hf=Math.Max(0,Math.Min(qp.Head.FrameCount-1,hf));
+        bool lchg=lf!=qp.LowerFrame, uchg=uf!=qp.UpperFrame, hchg=hf!=qp.HeadFrame;
+        qp.LowerFrame=lf; qp.UpperFrame=uf; qp.HeadFrame=hf;
+        float[] mTorso=null, mHeadComb=null;
+        if(qp.UseTags){
+            mTorso=QlTagMat(qp.Lower, lf, "tag_torso");
+            var mh=QlTagMat(qp.Upper, uf, "tag_head");
+            mHeadComb=QlMatMul(mTorso, mh);
+        }
+        foreach(var s in model.Surfaces){
+            int role=s.PartRole;
+            int pf=role==0?lf:(role==1?uf:hf);
+            bool changed=role==0?lchg:(role==1?(uchg||lchg):(hchg||uchg||lchg));
+            if(!changed && s.Verts.Count>0) continue;
+            float[][] fr=null;
+            if(s.Frames!=null && s.Frames.Count>0) fr=s.Frames[Math.Min(s.Frames.Count-1,pf)];
+            if(fr==null) continue;
+            if(!qp.UseTags || role==0){
+                s.Verts=new List<float[]>(fr);
+            } else {
+                var mat=role==1?mTorso:mHeadComb;
+                var nv=new List<float[]>(fr.Length);
+                for(int i=0;i<fr.Length;i++){ var v=fr[i]; float x,y,z; QlXform(mat, v[0],v[1],v[2], out x,out y,out z); nv.Add(new[]{x,y,z}); }
+                s.Verts=nv;
+            }
+            s.ComputeNormals();
+        }
+        model.CalcBounds();
+    }
+    void ApplyQlPlayerClipFrame(int frameIdx){
+        var qp=qlPlayer; if(qp==null) return; var c=qp.CurrentClip;
+        if(c==null){ ApplyQlPlayerPose(0,0,0); return; }
+        int idx=Math.Max(0,Math.Min(Math.Max(0,c.Num-1),frameIdx));
+        qp.ClipFrame=idx;
+        int cfg=c.Start+idx; string nm=(c.Name??"").ToUpperInvariant();
+        int lcfg=cfg, ucfg=cfg;
+        if(nm.StartsWith("TORSO")){ ucfg=cfg; lcfg=qp.HoldLowerCfg; }
+        else if(nm.StartsWith("LEGS")){ lcfg=cfg; ucfg=qp.HoldUpperCfg; }
+        ApplyQlPlayerPose(MapQlLowerCfg(qp,lcfg), ucfg, 0);
+    }
+    void PlayQlClip(QlAnimClip c,bool play){
+        var qp=qlPlayer; if(qp==null || c==null || model==null) return;
+        qp.CurrentClip=c; qp.ClipTime=0; qp.ClipFrame=0; qp.Playing=play; animLast=DateTime.UtcNow;
+        ApplyQlPlayerClipFrame(0);
+        if(btnAnimPlay!=null) btnAnimPlay.Text=play?"Pause":"Play";
+        UpdateAnimLabel(); glHost.Invalidate();
+        Log("QL ANIM "+c.Name+" start="+c.Start+" num="+c.Num+" loop="+c.Loop+" fps="+c.Fps);
+    }
+    void TickQlPlayerAnim(){
+        var qp=qlPlayer; if(qp==null || !qp.Playing || qp.CurrentClip==null) return;
+        var now=DateTime.UtcNow; double dt=(now-animLast).TotalSeconds; if(dt<=0) return;
+        animLast=now;
+        var c=qp.CurrentClip; double fps=Math.Max(1,c.Fps);
+        qp.ClipTime+=dt;
+        int raw=(int)Math.Floor(qp.ClipTime*fps);
+        int idx;
+        if(raw < c.Num){ idx=raw; }
+        else if(c.Loop>0){
+            int loopFrames=Math.Max(1,Math.Min(c.Num,c.Loop));
+            int loopStart=c.Num-loopFrames;
+            double t2=qp.ClipTime - (double)c.Num/fps;
+            int lo=(int)Math.Floor(Math.Max(0.0,t2)*fps) % loopFrames;
+            idx=loopStart+lo;
+        } else {
+            idx=c.Num-1; qp.Playing=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play";
+        }
+        if(idx!=qp.ClipFrame){ ApplyQlPlayerClipFrame(idx); UpdateAnimLabel(); glHost.Invalidate(); }
+    }
+    Model LoadQlPlayerModel(string dir, out QlPlayerState qp){
+        var q=new QlPlayerState{Active=true, Dir=Path.GetFullPath(dir), Name=Path.GetFileName(Path.GetFullPath(dir).TrimEnd('\\','/'))};
+        var lm=LoadMd3(Path.Combine(q.Dir,"lower.md3"));
+        var um=LoadMd3(Path.Combine(q.Dir,"upper.md3"));
+        var hm=LoadMd3(Path.Combine(q.Dir,"head.md3"));
+        bool worldAligned=(hm.MinZ > lm.MaxZ - 2f && um.MaxZ > lm.MaxZ - 2f);
+        ConvertQlPartToYUp(lm); ConvertQlPartToYUp(um); ConvertQlPartToYUp(hm);
+        q.Lower=lm; q.Upper=um; q.Head=hm; q.UseTags=!worldAligned;
+        ParseQlAnimationCfg(q);
+        BuildQlPlayerSkins(q);
+        var m=new Model{Name=q.Name, Path=Path.Combine(q.Dir,"lower.md3"), FrameCount=1};
+        int r=0;
+        foreach(var part in new[]{lm,um,hm}){ foreach(var s in part.Surfaces){ s.PartRole=r; m.Surfaces.Add(s); } r++; }
+        qlPlayer=q; model=m;
+        string def=q.Skins.Contains("default")?"default":(q.Skins.Count>0?q.Skins[0]:"");
+        if(def!="") ApplyQlPlayerSkin(def);
+        else {
+            foreach(var s in m.Surfaces){ if(s.TexId==0){ s.TexId=TryLoadTexture(q.Dir, s.TexName, s.Name); if(s.TexId!=0){ s.OriginalTexId=s.TexId; s.OriginalTexName=s.TexName; } } }
+            FillDetails(); glHost.Invalidate();
+        }
+        var idle=PickQlIdleClip(q);
+        q.CurrentClip=idle; q.ClipFrame=0; q.ClipTime=0; q.Playing=idle!=null;
+        if(idle!=null) ApplyQlPlayerClipFrame(0); else ApplyQlPlayerPose(0,0,0);
+        m.CalcBounds();
+        Log("QL PLAYER "+q.Name+" parts="+lm.Surfaces.Count+"/"+um.Surfaces.Count+"/"+hm.Surfaces.Count+" frames="+lm.FrameCount+"/"+um.FrameCount+"/"+hm.FrameCount+" useTags="+q.UseTags+" clips="+q.Clips.Count+" skins="+string.Join(",",q.Skins.ToArray()));
+        qp=q; return m;
+    }
     Model LoadModel(string path){
+        string qlDir=FindQlPlayerDir(path);
+        if(qlDir!=null){ QlPlayerState qp; var pm=LoadQlPlayerModel(qlDir, out qp); lastFxRemoved=0; return pm; }
+        qlPlayer=null;
         var ext = Path.GetExtension(path).ToLowerInvariant();
         string loadPath = path;
         if(ext==".tpl"){
@@ -2093,15 +2478,26 @@ class ViewerForm : Form, IMessageFilter {
         m.CalcBounds();
         try{
             int nTags=I32(b,80), ofsTags=I32(b,96);
-            if(nTags>0 && ofsTags>0){
-                for(int ti=0; ti<nTags; ti++){
-                    int o=ofsTags+ti*112; if(o+112>b.Length) break;
-                    string tn=CStr(b,o,64);
-                    var org=new float[]{ F32(b,o+64), F32(b,o+68), F32(b,o+72) };
-                    if(tn=="tag_flash") m.TagFlash=org;
-                    else if(tn=="tag_weapon") m.TagWeapon=org;
+            m.FrameTags.Clear();
+            if(nTags>0 && ofsTags>0 && nFramesModel>0){
+                for(int f=0; f<nFramesModel; f++){
+                    var fdict=new Dictionary<string,float[]>(StringComparer.OrdinalIgnoreCase);
+                    for(int ti=0; ti<nTags; ti++){
+                        int o=ofsTags+(f*nTags+ti)*112; if(o+112>b.Length) break;
+                        string tn=CStr(b,o,64);
+                        float ox=F32(b,o+64), oy=F32(b,o+68), oz=F32(b,o+72);
+                        float a0=F32(b,o+76),a1=F32(b,o+80),a2=F32(b,o+84),a3=F32(b,o+88),a4=F32(b,o+92),a5=F32(b,o+96),a6=F32(b,o+100),a7=F32(b,o+104),a8=F32(b,o+108);
+                        // Column-vector matrix: row0=[axis0.x,axis1.x,axis2.x,ox], etc.
+                        fdict[tn]=new float[]{a0,a3,a6,ox, a1,a4,a7,oy, a2,a5,a8,oz, 0,0,0,1};
+                        if(f==0){
+                            var org=new float[]{ ox, oy, oz };
+                            if(tn=="tag_flash") m.TagFlash=org;
+                            else if(tn=="tag_weapon") m.TagWeapon=org;
+                        }
+                    }
+                    m.FrameTags.Add(fdict);
                 }
-                Log("MD3 tags flash="+(m.TagFlash!=null?"yes":"no")+" weapon="+(m.TagWeapon!=null?"yes":"no"));
+                Log("MD3 tags frames="+m.FrameTags.Count+" tagsPerFrame="+nTags+" flash="+(m.TagFlash!=null?"yes":"no")+" weapon="+(m.TagWeapon!=null?"yes":"no"));
             }
         }catch{}
         Log("MD3 bounds " + m.MinX + "," + m.MinY + "," + m.MinZ + " -> " + m.MaxX + "," + m.MaxY + "," + m.MaxZ + " r=" + m.Radius() + " frames=" + m.FrameCount);
@@ -2560,6 +2956,53 @@ class ViewerForm : Form, IMessageFilter {
             Log("MAPS normal="+foundN+" spec="+foundS+" emissive="+foundE+"/"+model.Surfaces.Count);
         }catch(Exception ex){ Log("NORMALS ERR "+ex.Message); }
     }
+    string FindQlTexturePath(string dir,string texName){
+        try{
+            var rel=(texName??"").Replace('\\','/').TrimStart('/'); if(rel.Length==0) return null;
+            var baseName=Path.GetFileNameWithoutExtension(rel);
+            var cands=new List<string>();
+            if(Path.IsPathRooted(rel)) cands.Add(rel);
+            cands.Add(Path.Combine(dir, rel.Replace('/','\\')));
+            foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}){
+                cands.Add(Path.Combine(dir, baseName+e));
+                cands.Add(Path.Combine(dir, "textures", baseName+e));
+            }
+            try{
+                var d=new DirectoryInfo(dir);
+                for(int i=0;i<5 && d!=null;i++){
+                    cands.Add(Path.Combine(d.FullName, rel.Replace('/','\\')));
+                    var noext=Path.Combine(d.FullName, rel.Replace('/','\\'));
+                    foreach(var e in new[]{".png",".jpg",".jpeg",".tga"}) cands.Add(Path.ChangeExtension(noext,e));
+                    d=d.Parent;
+                }
+            }catch{}
+            foreach(var c in cands){ if(!string.IsNullOrEmpty(c) && File.Exists(c)) return c; }
+        }catch{}
+        return null;
+    }
+    uint LoadTextureOpaque(string path){ try{
+        string cacheKey = "opaque|" + Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+        uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ texIdPath[cachedId]=path; return cachedId; }
+        using(var bmp0=new Bitmap(path)){
+            int w=bmp0.Width, h=bmp0.Height;
+            using(var bmp=bmp0.Clone(new Rectangle(0,0,w,h), PixelFormat.Format32bppArgb)){
+                var data=bmp.LockBits(new Rectangle(0,0,w,h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var bytes=new byte[w*h*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
+                int row=w*4;
+                var flipped=new byte[bytes.Length];
+                for(int y=0;y<h;y++){
+                    int src=(h-1-y)*row; int dst=y*row;
+                    for(int x=0;x<w;x++){ int si=src+x*4, di=dst+x*4; flipped[di]=bytes[si+2]; flipped[di+1]=bytes[si+1]; flipped[di+2]=bytes[si]; flipped[di+3]=255; }
+                }
+                uint[] ids=new uint[1]; GL.glGenTextures(1,ids); uint id=ids[0]; GL.glBindTexture(GL.TEXTURE_2D,id);
+                GL.glTexParameteri(GL.TEXTURE_2D,GL.GENERATE_MIPMAP,1);
+                GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,(int)GL.LINEAR_MIPMAP_LINEAR);
+                GL.glTexParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,(int)GL.LINEAR);
+                GL.glTexImage2D(GL.TEXTURE_2D,0,(int)GL.RGBA,w,h,0,GL.RGBA,GL.UNSIGNED_BYTE,flipped);
+                texCache[cacheKey]=id; texIdPath[id]=path; Log("TEX(opaque) "+path+" -> "+id); return id;
+            }
+        }
+    }catch(Exception ex){ Log("TEX OPAQUE ERR "+path+" "+ex.Message); return 0; } }
     uint LoadTexture(string path){ try{ string cacheKey = Path.GetFullPath(path) + "|" + File.GetLastWriteTimeUtc(path).Ticks; uint cachedId; if(texCache.TryGetValue(cacheKey, out cachedId) && cachedId!=0){ Log("TEX CACHE "+path+" -> "+cachedId); texIdPath[cachedId]=path; return cachedId; } using(var bmp0=new Bitmap(path)){ using(var bmp=new Bitmap(bmp0.Width,bmp0.Height,PixelFormat.Format32bppArgb)){ using(var g=Graphics.FromImage(bmp)) g.DrawImage(bmp0,0,0,bmp0.Width,bmp0.Height); var data=bmp.LockBits(new Rectangle(0,0,bmp.Width,bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var bytes=new byte[bmp.Width*bmp.Height*4]; Marshal.Copy(data.Scan0,bytes,0,bytes.Length); bmp.UnlockBits(data);
         // BGRA->RGBA and flip vertically for OpenGL
         int w=bmp.Width, h=bmp.Height, row=w*4;
@@ -3215,6 +3658,7 @@ void main(){
     }
     void TickAnim(){
         try{
+            if(qlPlayer!=null){ TickQlPlayerAnim(); UpdateAnimLabel(); return; }
             if(champAnim){ TickChampAnim(); UpdateAnimLabel(); return; }
             EnsureAnimUpdated();
             TickWeaponFx();
@@ -3252,6 +3696,13 @@ void main(){
         Log("POSE rest (standard)");
     }
     void ToggleAnim(){
+        if(qlPlayer!=null){
+            if(qlPlayer.CurrentClip==null){ var c=PickQlIdleClip(qlPlayer); if(c==null) return; PlayQlClip(c,true); return; }
+            if(!qlPlayer.Playing && qlPlayer.CurrentClip.Loop<=0 && qlPlayer.ClipFrame>=qlPlayer.CurrentClip.Num-1){ PlayQlClip(qlPlayer.CurrentClip,true); return; }
+            qlPlayer.Playing=!qlPlayer.Playing; animLast=DateTime.UtcNow;
+            if(btnAnimPlay!=null) btnAnimPlay.Text=qlPlayer.Playing?"Pause":"Play";
+            UpdateAnimLabel(); glHost.Invalidate(); return;
+        }
         if(champAnim){
             if(champRestPose || champClip==null){ string file=string.IsNullOrEmpty(champIdleFile)?champMoveFile:champIdleFile; if(!string.IsNullOrEmpty(file)) PlayChampClipFile(file,true); return; }
             animPlaying=!animPlaying;
@@ -3273,13 +3724,20 @@ void main(){
         animPlaying=!animPlaying; if(btnAnimPlay!=null) btnAnimPlay.Text = animPlaying?"Pause":"Play"; animLast=DateTime.UtcNow;
     }
     void StepAnim(int delta){
+        if(qlPlayer!=null){
+            var c=qlPlayer.CurrentClip; if(c==null) return;
+            qlPlayer.Playing=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play";
+            int f=qlPlayer.ClipFrame+delta; if(f<0) f=c.Num-1; if(f>=c.Num) f=0;
+            qlPlayer.ClipTime=f/Math.Max(1.0,(double)c.Fps);
+            ApplyQlPlayerClipFrame(f); UpdateAnimLabel(); glHost.Invalidate(); return;
+        }
         if(champAnim){
             if(champClip==null || champRestPose){ string file=string.IsNullOrEmpty(champIdleFile)?champMoveFile:champIdleFile; if(!string.IsNullOrEmpty(file)) PlayChampClipFile(file,true); }
             if(champClip!=null){ animPlaying=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play"; int f=champLastFrame+delta; if(f<0) f=champClip.SampleCount-1; if(f>=champClip.SampleCount) f=0; champLastPos=f; ApplyChampFrame((float)f); UpdateAnimLabel(); glHost.Invalidate(); }
             return;
         }
         if(model==null||model.FrameCount<=1) return; animPlaying=false; if(btnAnimPlay!=null) btnAnimPlay.Text="Play"; int f2=model.CurrentFrame+delta; if(f2<0) f2=model.FrameCount-1; if(f2>=model.FrameCount) f2=0; model.SetFrame(f2); UpdateAnimLabel(); glHost.Invalidate(); }
-    void UpdateAnimLabel(){ if(animLabel==null) return; if(model==null){ animLabel.Text="Frame 0/0"; return; } if(champAnim){ if(champRestPose || champClip==null){ animLabel.Text="Standard pose"; return; } string clipTxt=("Clip: "+champClipFile+"  f"+(champLastFrame+1)+"/"+champClip.SampleCount+" x"+champAnimSpeed.ToString("0.##")+(animPlaying?"":" (paused)")); animLabel.Text=clipTxt; return; } if(wProfile!=null && wProfile.Kind!="melee"){ string more = clipCur!=null ? (" | anim="+clipCur.Name+(playKind=="reload"?" (reload)":(playKind=="shoot"?" (fire)":""))) : ""; animLabel.Text = "Fire: "+wProfile.Kind + (autoFire?" (auto)":"") + (HitActive()?" | HIT":"") + more; if(playKind=="reload" && clipCur!=null) animLabel.Text += " f"+animFrameNow.ToString("0.#"); return; } if(model.HasGauntletAnim()){ animLabel.Text = "Gauntlet anim" + (autoAttack?" (auto hit)":"") + (HitActive()?" | HIT!":""); return; } animLabel.Text = "Frame "+(model.CurrentFrame+1)+"/"+model.FrameCount + (model.FrameCount>1?"":" (static)"); }
+    void UpdateAnimLabel(){ if(animLabel==null) return; if(qlPlayer!=null){ var c=qlPlayer.CurrentClip; if(c==null){ animLabel.Text="QL player: "+qlPlayer.Name+(qlPlayer.Clips.Count==0?" (static, no animation.cfg)":""); } else { animLabel.Text="QL: "+qlPlayer.Name+" | "+c.Name+" f"+(qlPlayer.ClipFrame+1)+"/"+c.Num+" @"+c.Fps+"fps"+(qlPlayer.Playing?"":" (paused)")+(string.IsNullOrEmpty(qlPlayer.CurrentSkin)?"":(" | skin="+qlPlayer.CurrentSkin)); } return; } if(model==null){ animLabel.Text="Frame 0/0"; return; } if(champAnim){ if(champRestPose || champClip==null){ animLabel.Text="Standard pose"; return; } string clipTxt=("Clip: "+champClipFile+"  f"+(champLastFrame+1)+"/"+champClip.SampleCount+" x"+champAnimSpeed.ToString("0.##")+(animPlaying?"":" (paused)")); animLabel.Text=clipTxt; return; } if(wProfile!=null && wProfile.Kind!="melee"){ string more = clipCur!=null ? (" | anim="+clipCur.Name+(playKind=="reload"?" (reload)":(playKind=="shoot"?" (fire)":""))) : ""; animLabel.Text = "Fire: "+wProfile.Kind + (autoFire?" (auto)":"") + (HitActive()?" | HIT":"") + more; if(playKind=="reload" && clipCur!=null) animLabel.Text += " f"+animFrameNow.ToString("0.#"); return; } if(model.HasGauntletAnim()){ animLabel.Text = "Gauntlet anim" + (autoAttack?" (auto hit)":"") + (HitActive()?" | HIT!":""); return; } animLabel.Text = "Frame "+(model.CurrentFrame+1)+"/"+model.FrameCount + (model.FrameCount>1?"":" (static)"); }
 
     void RenderGL(){
         if(hglrc==IntPtr.Zero) return;
@@ -4946,9 +5404,8 @@ void main(){
         foreach(var f in files){
             string name=Path.GetFileNameWithoutExtension(f); string err="";
             try{
-                var m = LoadModel(f); model=m; currentModelPath=f; lastHit=DateTime.MinValue; lastShot=DateTime.MinValue; lastAutoHit=DateTime.MinValue; autoAttack=false; autoFire=false;
-                try{ AutoApplySkinsAndMaterials(f); }catch{}
-                RefreshAccessories();
+                var m = LoadModel(f); model=m; bool isQlP=qlPlayer!=null; currentModelPath=isQlP?qlPlayer.Dir:f; lastHit=DateTime.MinValue; lastShot=DateTime.MinValue; lastAutoHit=DateTime.MinValue; autoAttack=false; autoFire=false;
+                if(!isQlP){ try{ AutoApplySkinsAndMaterials(f); }catch{} RefreshAccessories(); }
                 if(m.Surfaces.Count==0) throw new Exception("no surfaces");
                 int albMiss=0, nmMiss=0, specMiss=0, emMiss=0; var fuzzy=new List<string>(); int bodyCount=0;
                 foreach(var s in m.Surfaces){
@@ -4963,15 +5420,26 @@ void main(){
                     if(sId==0) specMiss++;
                     if(eId==0) emMiss++;
                 }
-                wProfile=null; InitWeaponFire(m);
+                if(!isQlP){ wProfile=null; InitWeaponFire(m); } else { wProfile=null; }
                 string fireKind = wProfile!=null ? wProfile.Kind : "none"; float fireInterval = wProfile!=null ? wProfile.Interval : 0f;
                 float dx=m.MaxX-m.MinX, dy=m.MaxY-m.MinY, dz=m.MaxZ-m.MinZ;
                 string dims = dx.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"x"+dy.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"x"+dz.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture);
                 // animation picks
+                if(isQlP){
+                    if(!string.IsNullOrEmpty(startupQlSkin)) ApplyQlPlayerSkin(startupQlSkin);
+                    if(!string.IsNullOrEmpty(startupQlAnim) && qlPlayer.Clips.Count>0){
+                        QlAnimClip qc=null;
+                        foreach(var cc in qlPlayer.Clips){ if(string.Equals(cc.Name,startupQlAnim,StringComparison.OrdinalIgnoreCase) || cc.Name.IndexOf(startupQlAnim,StringComparison.OrdinalIgnoreCase)>=0){ qc=cc; break; } }
+                        if(qc!=null) PlayQlClip(qc,false);
+                    }
+                    if(startupQlFrame>=0f && qlPlayer.CurrentClip!=null){ qlPlayer.Playing=false; ApplyQlPlayerClipFrame((int)Math.Round(startupQlFrame)); }
+                    qlPlayer.Playing=false;
+                } else {
                 InitAnim();
                 if(startupAnimFrame>=0f && champAnim && champClip!=null){
                     float af=Math.Max(0f,Math.Min((float)(champClip.SampleCount-1),startupAnimFrame));
                     animPlaying=false; ApplyChampFrame(af); champLastPos=af;
+                }
                 }
                 if(!string.IsNullOrEmpty(startupAccessory)){
                     AccessoryDef ad;

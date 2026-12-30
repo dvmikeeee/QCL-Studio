@@ -3,6 +3,25 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.10] - 2026-12-30
+
+### Added
+
+- Quake Live player assembly from parts (`lower.md3`, `upper.md3`, `head.md3`): opening any part or the player folder (for example `ql-md3-pack\players\anarki` or extracted `assets\models\players\<name>`) loads the full character.
+- Game-faithful attachment via per-frame MD3 tags (`tag_torso`, `tag_head`); already-assembled converted packs (`ql-md3-pack`) are detected and rendered without double offsets.
+- Skins panel for QL players: scans `<part>_<skin>.skin` / `<part>.skin`, lists all available skins and applies part textures with the game palette (`default`, team/colour skins such as `blue`, `red`, `sport`, etc.).
+- Animations panel for QL players: parses `animation.cfg` (first frame, frame count, loop frames, fps, clip name), lists all `BOTH_*`, `TORSO_*`, `LEGS_*` clips, plays/pauses/steps them and shows the active clip/frame/skin.
+- Game-accurate QL animation mapping: separate torso and legs tracks, lower.md3 frame remapping that skips the 63 torso-only source frames (`lowerFrame = cfgFrame - (legsStart - torsoStart)`), FPS playback and loop-frame handling, head locked to `tag_head` on the animated torso.
+- New CLI flags `--qlskin <name>`, `--qlanim <clip>`, `--qlframe <n>` and folder argument support for player folders.
+
+### Fixed
+
+- QL player textures with non-opaque alpha channels (for example `tankjr.png`) now load with original RGB colours instead of being darkened/premultiplied.
+
+### Changed
+
+- Version metadata updated to 1.0.10.
+
 ## [1.0.9] - 2026-12-29
 
 ### Added

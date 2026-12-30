@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.0.9** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions.
+**Version 1.0.10** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations.
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -8,6 +8,9 @@
 
 - Open and inspect `.qcm1` and `.md3` models.
 - Third-person (`_tp`) weapons and all 17 Quake Champions with skins, vanity accessories and companions.
+- Quake Live player character assembly from `lower.md3` / `upper.md3` / `head.md3` with per-frame attachment tags (`tag_torso`, `tag_head`), supporting both game files (`assets\models\players\<name>`) and converted packs (`ql-md3-pack\players\anarki`).
+- QL Skins panel: lists and applies game `.skin` variants per part (default, blue, red, bright, sport, etc.) with original RGB colours.
+- QL Animations panel: parses `animation.cfg`, lists all `BOTH_*` / `TORSO_*` / `LEGS_*` clips, plays with the game FPS/loop rules, remaps lower.md3 frames over the skipped torso-only frames, and separates torso/legs tracks.
 - Correct model assembly: LOD0 selection, authored block-bounds placement, `fileWorld` animation bind matrices, handedness-safe winding.
 - Crease-aware smooth normals, normal/specular/emissive maps, forward/side lighting.
 - Internal FX and liquids (portal, energy fields, water tanks, lava, dark-matter orb layers) rendered through a dedicated FX shader; external protruding FX planes are filtered out.
@@ -51,7 +54,7 @@ Or manually:
 4. Drag with mouse to orbit, `Shift`/middle-drag to pan, wheel to zoom; `F12` saves an annotated screenshot.
 5. **Tools → Batch convert → QL MD3…** builds a QL MD3 library from a QCM1 folder or archive.
 
-Supported CLI flags include `--audit <dir>`, `--shots <dir>`, `--auditout <tsv>`, `--dist`, `--yaw`, `--pitch`, `--anim`, `--animframe`, `--accessory`, `--nocompanion`.
+Supported CLI flags include `--audit <dir>`, `--shots <dir>`, `--auditout <tsv>`, `--dist`, `--yaw`, `--pitch`, `--anim`, `--animframe`, `--accessory`, `--nocompanion`, and for Quake Live players `--qlskin <name>`, `--qlanim <clip>`, `--qlframe <n>`. A player folder can be passed as the first argument (for example `ql-md3-pack\players\anarki`).
 
 ## Versioning
 
