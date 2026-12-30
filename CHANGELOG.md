@@ -3,6 +3,14 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.4.2] - 2026-12-30
+
+### Fixed
+
+- `Export MD3/QL` now copies the resolved drop-in textures into `<export>/textures/` for QC TPL/QCM1 exports (for example `wpn_lightning_gun_04_00_tp`), instead of leaving an empty `textures/` folder and a `.skin` that references missing files. Textures are resolved from the loaded texture cache/QC root (including `.pct` decoded to PNG) and named to match the `.skin` entries.
+- Export log now reports `EXPORT TEXTURES <model> copied=N`.
+- Version metadata updated to 1.4.2.
+
 ## [1.4.1] - 2026-12-30
 
 ### Fixed

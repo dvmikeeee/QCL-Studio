@@ -3,6 +3,8 @@ ModelViewerNative.log
 screenshots/
 projectiles/
 companions/
+exports/
+exports_batch/
 *.log
 
 # Build outputs (the release executable is committed intentionally)

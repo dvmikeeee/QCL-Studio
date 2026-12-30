@@ -20,9 +20,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
-[assembly: AssemblyInformationalVersion("1.4.1")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyInformationalVersion("1.4.2")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -485,7 +485,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.4.1";
+    public const string AppVersion = "1.4.2";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -2059,8 +2059,57 @@ class ViewerForm : Form, IMessageFilter {
             psi.UseShellExecute=false; psi.RedirectStandardOutput=true; psi.RedirectStandardError=true; psi.CreateNoWindow=true;
             var p=Process.Start(psi); var so=p.StandardOutput.ReadToEnd(); var se=p.StandardError.ReadToEnd(); p.WaitForExit();
             if(p.ExitCode!=0){ Log("EXPORT ERR "+se+" "+so); SetStatus("Export error"); MessageBox.Show(se+"\n"+so); return; }
+            if(kind=="md3"){ try{ int tc=CopyExportTextures(Path.Combine(outBase, name), model); Log("EXPORT TEXTURES "+name+" copied="+tc); }catch(Exception texEx){ Log("EXPORT TEX ERR "+texEx.Message); } }
             SetStatus("Exported: "+so.Trim());
         }catch(Exception ex){ Log("EXPORT ERR "+ex); SetStatus(ex.Message); }
+    }
+    int CopyExportTextures(string outDir, Model m){
+        try{
+            if(m==null || string.IsNullOrEmpty(outDir)) return 0;
+            string texOut=Path.Combine(outDir,"textures"); Directory.CreateDirectory(texOut);
+            var byName=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var s in m.Surfaces){
+                if(s==null) continue;
+                string src=null;
+                foreach(var id in new[]{s.TexId, s.OriginalTexId}){
+                    if(id==0) continue;
+                    string p; if(texIdPath.TryGetValue(id, out p) && !string.IsNullOrEmpty(p) && File.Exists(p)){ src=p; break; }
+                }
+                if(src==null) continue;
+                foreach(var raw in new[]{s.TexName, s.Name, s.OriginalTexName}){
+                    if(string.IsNullOrEmpty(raw)) continue;
+                    string key=Path.GetFileNameWithoutExtension(raw.Replace('\\','/'));
+                    if(!string.IsNullOrEmpty(key) && !byName.ContainsKey(key)) byName[key]=src;
+                }
+            }
+            var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase); int copied=0;
+            string skinPath=Path.Combine(outDir, Path.GetFileName(outDir)+".skin");
+            if(File.Exists(skinPath)){
+                foreach(var line in File.ReadAllLines(skinPath)){
+                    int c=line.IndexOf(','); if(c<0) continue;
+                    string dest=line.Substring(c+1).Trim().Replace('\\','/');
+                    if(dest.StartsWith("textures/", StringComparison.OrdinalIgnoreCase)) dest=dest.Substring(9);
+                    string key=Path.GetFileNameWithoutExtension(dest); if(string.IsNullOrEmpty(key)) continue;
+                    string src; if(!byName.TryGetValue(key, out src)) continue;
+                    if(!File.Exists(src)) continue;
+                    string ext=Path.GetExtension(src); if(string.IsNullOrEmpty(ext)) ext=".png";
+                    string target=Path.Combine(texOut, key+ext);
+                    if(!File.Exists(target) || new FileInfo(target).Length!=new FileInfo(src).Length) File.Copy(src, target, true);
+                    used.Add(key); copied++;
+                }
+            }
+            // Fallback/extra: copy any albedo textures resolved for this model (e.g. when skin names differ from surface names).
+            var aliases=byName.ToList().OrderBy(kv=>kv.Key.StartsWith(m.Name??"", StringComparison.OrdinalIgnoreCase)?1:0).ToList();
+            foreach(var kv in aliases){
+                if(used.Contains(kv.Key)) continue;
+                if(!File.Exists(kv.Value)) continue;
+                string ext=Path.GetExtension(kv.Value); if(string.IsNullOrEmpty(ext)) ext=".png";
+                string target=Path.Combine(texOut, kv.Key+ext);
+                if(!File.Exists(target)) File.Copy(kv.Value, target, true);
+                used.Add(kv.Key); copied++;
+            }
+            return copied;
+        }catch(Exception ex){ Log("EXPORT TEX ERR "+ex.Message); return 0; }
     }
     void TryLoad(string path){ try {
         if(!string.Equals(currentModelPath, path, StringComparison.OrdinalIgnoreCase)) currentSkin = "";
