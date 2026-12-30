@@ -3,6 +3,13 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.4.4] - 2026-12-31
+
+### Fixed
+
+- Flattened quantized weapon geometry (for example `wpn_railgun_05_00_tp`, `wpn_railgun_02_00_tp`, `wpn_rocket_launcher_03_00_tp`): the 97-byte block-bound scanner only accepted a `256` scale field and strictly consecutive ids, so records using other multiples of 128 or non-consecutive ids (0,5,10,15,20) were ignored and the model fell back to cube-like bounds. Authored block proportions are now detected (`wpn_railgun_05_00_tp` 123.9×101.7×120 → 31.8×37.1×125.9; `wpn_rocket_launcher_03_00_tp` 66.7×30.5×126.9 → 29.3×41.1×127).
+- `wpn_q2_railgun_01_00_tp` texture/overlay issues: the LOD0 red glow shell is kept while the duplicate LOD1 `green_armor` (`moreglow`) shell is dropped; the default-material red armor plate is rendered as an opaque painted plate instead of an additive pink FX overlay, and per-surface material names survive LOD/drop filtering (no more texture-name-guess binding).
+
 ## [1.4.3] - 2026-12-30
 
 ### Fixed

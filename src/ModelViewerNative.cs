@@ -20,9 +20,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.4.3.0")]
-[assembly: AssemblyFileVersion("1.4.3.0")]
-[assembly: AssemblyInformationalVersion("1.4.3")]
+[assembly: AssemblyVersion("1.4.4.0")]
+[assembly: AssemblyFileVersion("1.4.4.0")]
+[assembly: AssemblyInformationalVersion("1.4.4")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -101,6 +101,7 @@ class Gdi {
 
 class Surface {
     public string Name=""; public List<float[]> Verts=new List<float[]>();
+    public string MaterialName="";
     public List<float[][]> Frames=new List<float[][]>();
     public List<float[]> UVs=new List<float[]>(); public List<int[]> Tris=new List<int[]>();
     public uint TexId=0; public string TexName=""; public uint NormalId=0; public string NormalName="";
@@ -485,7 +486,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.4.3";
+    public const string AppVersion = "1.4.4";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -3565,7 +3566,7 @@ class ViewerForm : Form, IMessageFilter {
         var subs = ParseSubmeshes(metaJson);
         if(subs.Count==0) subs.Add(new SubInfo{texture=m.Name,vOff=0,vCount=vertexCount,iOff=0,iCount=indexCount});
         foreach(var sm in subs){
-            var srf=new Surface(); srf.Name=sm.texture; srf.TexName=string.IsNullOrEmpty(sm.albedo)?sm.texture:sm.albedo;
+            var srf=new Surface(); srf.Name=sm.texture; srf.MaterialName=sm.materialName??""; srf.TexName=string.IsNullOrEmpty(sm.albedo)?sm.texture:sm.albedo;
             srf.IsHair=IsHairSurfaceName((srf.Name??"")+" "+(srf.TexName??""));
             for(int i=0;i<sm.vCount;i++){ int src=sm.vOff+i; srf.Verts.Add(new[]{pos[src*3],pos[src*3+1],pos[src*3+2]}); srf.UVs.Add(new[]{uv[src*2],uv[src*2+1]}); }
             if(rig!=null && rigBones!=null){
@@ -3652,13 +3653,13 @@ class ViewerForm : Form, IMessageFilter {
         if(ad.Clips.Count==0 || ad.Nodes.Count==0) return null;
         return ad;
     }
-    class SubInfo { public string texture=""; public int vOff,vCount,iOff,iCount; public string albedo=""; public string normal=""; public string spec=""; public string emissive=""; public float[] tint=null; public float normalScale=1f; public float[] emissiveTint=null;
+    class SubInfo { public string texture=""; public string materialName=""; public int vOff,vCount,iOff,iCount; public string albedo=""; public string normal=""; public string spec=""; public string emissive=""; public float[] tint=null; public float normalScale=1f; public float[] emissiveTint=null;
         public string role="body"; public bool hitOnly=false; public string animType="", animAxis=""; public float animCx=0, animCy=0, animCz=0, animSpeed=0, animAmp=0, animPhase=0, animDu=0, animDv=0, animAx=0, animAy=1, animAz=0; public float uvTileU=1f, uvTileV=1f; }
     static bool ParseJsonBool(string json,string key,bool def=false){ try{ if(string.IsNullOrEmpty(json)) return def; var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return def; int c=json.IndexOf(':',i); if(c<0) return def; int p=SkipWs(json,c+1); if(p>=json.Length) return def; if(string.CompareOrdinal(json,p,"true",0,4)==0) return true; if(string.CompareOrdinal(json,p,"false",0,5)==0) return false; return def; }catch{ return def; } }
     static int SkipWs(string s,int p){ while(p<s.Length && (s[p]==' '||s[p]=='\t'||s[p]=='\r'||s[p]=='\n')) p++; return p; }
     static float ParseJsonFloat(string json,string key,float def){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return def; int c=json.IndexOf(':',i); if(c<0) return def; int p=SkipWs(json,c+1); int j=p; while(j<json.Length && " -+0123456789.eE".IndexOf(json[j])>=0) j++; float v; if(j>p && float.TryParse(json.Substring(p,j-p).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) return v; }catch{} return def; }
     static string ExtractJsonObject(string json,string key){ try{ var k="\""+key+"\""; int i=json.IndexOf(k); if(i<0) return ""; int c=json.IndexOf(':',i); if(c<0) return ""; int p=json.IndexOf('{',c); if(p<0) return ""; int depth=0; for(int x=p;x<json.Length;x++){ if(json[x]=='{') depth++; else if(json[x]=='}'){ depth--; if(depth==0) return json.Substring(p,x-p+1); } } }catch{} return ""; }
-    static List<SubInfo> ParseSubmeshes(string json){ var list=new List<SubInfo>(); try{ int arr=json.IndexOf("\"submeshes\""); if(arr<0) return list; arr=json.IndexOf('[',arr); if(arr<0) return list; int depth=0; int end=arr; for(int i=arr;i<json.Length;i++){ if(json[i]=='[')depth++; if(json[i]==']'){depth--; if(depth==0){end=i; break;} } } string a=json.Substring(arr,end-arr+1); int pos=0; while(true){ int o=a.IndexOf('{',pos); if(o<0) break; int depthObj=0; int c=o; for(int i=o;i<a.Length;i++){ if(a[i]=='{') depthObj++; else if(a[i]=='}'){ depthObj--; if(depthObj==0){ c=i; break; } } } if(c<=o) break; string obj=a.Substring(o,c-o+1); var sm=new SubInfo(); sm.texture = ParseJsonString(obj,"texture"); if(string.IsNullOrEmpty(sm.texture)) sm.texture=ParseJsonString(obj,"material"); sm.vOff=ParseJsonInt(obj,"vOff"); sm.vCount=ParseJsonInt(obj,"vCount"); sm.iOff=ParseJsonInt(obj,"iOff"); sm.iCount=ParseJsonInt(obj,"iCount"); string maps = ExtractJsonObject(obj,"maps"); sm.albedo = ParseJsonString(maps,"albedo"); sm.normal = ParseJsonString(maps,"normal"); sm.spec = ParseJsonString(maps,"spec"); sm.emissive = ParseJsonString(maps,"emissive"); if(string.IsNullOrEmpty(sm.emissive)) sm.emissive = ParseJsonString(maps,"glow"); if(string.IsNullOrEmpty(sm.normal)) sm.normal = ParseJsonString(obj,"normal"); sm.tint = ParseJsonFloatArray(obj,"tint"); sm.normalScale = ParseJsonFloat(obj,"normalScale",1f); sm.emissiveTint = ParseJsonFloatArray(obj,"emissiveTint");
+    static List<SubInfo> ParseSubmeshes(string json){ var list=new List<SubInfo>(); try{ int arr=json.IndexOf("\"submeshes\""); if(arr<0) return list; arr=json.IndexOf('[',arr); if(arr<0) return list; int depth=0; int end=arr; for(int i=arr;i<json.Length;i++){ if(json[i]=='[')depth++; if(json[i]==']'){depth--; if(depth==0){end=i; break;} } } string a=json.Substring(arr,end-arr+1); int pos=0; while(true){ int o=a.IndexOf('{',pos); if(o<0) break; int depthObj=0; int c=o; for(int i=o;i<a.Length;i++){ if(a[i]=='{') depthObj++; else if(a[i]=='}'){ depthObj--; if(depthObj==0){ c=i; break; } } } if(c<=o) break; string obj=a.Substring(o,c-o+1); var sm=new SubInfo(); sm.texture = ParseJsonString(obj,"texture"); if(string.IsNullOrEmpty(sm.texture)) sm.texture=ParseJsonString(obj,"material"); sm.materialName=ParseJsonString(obj,"materialName"); sm.vOff=ParseJsonInt(obj,"vOff"); sm.vCount=ParseJsonInt(obj,"vCount"); sm.iOff=ParseJsonInt(obj,"iOff"); sm.iCount=ParseJsonInt(obj,"iCount"); string maps = ExtractJsonObject(obj,"maps"); sm.albedo = ParseJsonString(maps,"albedo"); sm.normal = ParseJsonString(maps,"normal"); sm.spec = ParseJsonString(maps,"spec"); sm.emissive = ParseJsonString(maps,"emissive"); if(string.IsNullOrEmpty(sm.emissive)) sm.emissive = ParseJsonString(maps,"glow"); if(string.IsNullOrEmpty(sm.normal)) sm.normal = ParseJsonString(obj,"normal"); sm.tint = ParseJsonFloatArray(obj,"tint"); sm.normalScale = ParseJsonFloat(obj,"normalScale",1f); sm.emissiveTint = ParseJsonFloatArray(obj,"emissiveTint");
             var utl=ParseJsonFloatArray(obj,"uvTiling"); if(utl!=null && utl.Length>=2){ sm.uvTileU=utl[0]; sm.uvTileV=utl[1]; }
             sm.role = ParseJsonString(obj,"role"); if(string.IsNullOrEmpty(sm.role)) sm.role="body";
             sm.hitOnly = ParseJsonBool(obj,"hitOnly",false);
@@ -3880,7 +3881,13 @@ class ViewerForm : Form, IMessageFilter {
             else if(t.Contains("energy_field")){ SetSurfaceFx(s,1,0.55f,0.72f,1.0f,0.8f,0.04f,0.03f,0f,phase); fxCount++; }
             else if(t.Contains("rocket_glow")||t.Contains("flame_")||t.Contains("spark_")){ SetSurfaceFx(s,1,1.0f,0.45f,0.16f,0.9f,0.02f,0.02f,0f,phase); fxCount++; }
             else if(t.Contains("ocean_tint")){ SetSurfaceFx(s,1,0.25f,1.0f,0.35f,0.6f,0.03f,0.02f,0f,phase); fxCount++; }
-            else if(t.Contains("red_armor")||t.Contains("green_armor")){ SetSurfaceFx(s,1,1.0f,1.0f,1.0f,0.85f,0f,0f,0f,phase); fxCount++; }
+            else if(t.Contains("red_armor")||t.Contains("green_armor")){
+                // Default-material armor plate is an opaque painted part (useLayerAlpha=0); only glow
+                // variants (glowing_orange / moreglow) are additive FX shells.
+                string mn=(s.MaterialName??"").Trim();
+                if(mn.Length==0 || string.Equals(mn,"default",StringComparison.OrdinalIgnoreCase)) continue;
+                SetSurfaceFx(s,1,1.0f,1.0f,1.0f,0.85f,0f,0f,0f,phase); fxCount++;
+            }
             else if(t.Contains("icegun_03_sfx")){ s.IsLiquid=true; SetSurfaceFx(s,2,0.55f,0.82f,1.0f,0.9f,0.05f,0.1f,0f,phase); fxCount++; liquidCount++; }
         }
         if(fxCount>0||liquidCount>0) Log("WEAPON FX ATTACH "+model.Name+" fx="+fxCount+" liquid="+liquidCount+" removed="+lastFxRemoved);
