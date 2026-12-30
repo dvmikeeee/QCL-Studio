@@ -1,6 +1,6 @@
 # QCL Studio by mijkeeee
 
-**Version 1.3.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators, weapon animation clip browser, original QC sound/voice playback browser and interactive rigged companions (Recon Drone / Engineer Turret).
+**Version 1.4.0** - Native OpenGL model viewer, asset inspector and Quake Live MD3 converter for Quake Champions third-person weapons and champions, with Quake Live player assembly, skins and animations, full original QC animation library, original TPL weapon locators, weapon animation clip browser, original QC sound/voice playback browser, interactive rigged companions (Recon Drone / Engineer Turret) and built-in GitHub update notifications with release notes.
 
 `QCL Studio` (executable `ModelViewerNative.exe` for compatibility) is a lightweight Windows desktop application (C#, WinForms, OpenGL 2) for inspecting original Quake Champions model geometry and converting it to Quake Live–compatible MD3 packages. It renders models natively without WebView2/HTML.
 
@@ -23,6 +23,7 @@
 - Blender-like camera (orbit, pan, zoom), Rest pose, original-scale toggle.
 - Screenshots (F12) with model/weapon annotations; copy surface lists.
 - Batch converter: QCM1/QCM1 library (folder/zip) → QL-style MD3 pack (high/medium/low quality, smart atlas merge or per-texture/none, weapons/champions scope, optional keep-FX).
+- Built-in GitHub updater: automatic check on startup plus `Help -> Check for updates...` / Tools panel `Check for updates...`; notification dialog shows version, release date and full release notes/fixes; green status-bar badge `Update vX.Y.Z available`; `Install update` downloads the release executable, replaces the app and restarts automatically. CLI: `--updatecheck` (log latest release + notes), `--noupdatecheck`.
 - CLI/audit mode for automated screenshot and integrity sweeps (`--audit`, `--shots`, `--auditout`).
 
 ## Screenshots

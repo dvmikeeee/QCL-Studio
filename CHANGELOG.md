@@ -3,6 +3,24 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.4.0] - 2026-12-30
+
+### Added
+
+- GitHub update checker: on startup QCL Studio checks the latest release in `dvmikeeee/QCL-Studio` and notifies when a newer version is available, showing version, release date and full release notes / fix description.
+- `Help -> Check for updates...` and Tools panel `Check for updates...` button; manual check shows release notes even when the app is already up to date.
+- Green status-bar badge `Update vX.Y.Z available` appears when a new release exists; click it to reopen the release notes dialog.
+- One-click `Install update`: downloads the executable from the release asset or the tagged `ModelViewerNative.exe` in the repository (with `main` fallback), validates the PE file, replaces the running executable after exit via a temporary updater script and restarts QCL Studio automatically.
+- Dismissed versions are remembered per version so the startup notification is not repeated for the same release; a newer release notifies again.
+- CLI diagnostics: `--updatecheck` logs latest release metadata and notes, `--noupdatecheck` disables the startup check.
+- Release-notes dialog has `Open release page` button and displays release body from GitHub Releases API.
+
+### Changed
+
+- `MiniJson` parser now supports full JSON escapes (`\"`, `\\`, `\/`, `\b`, `\f`, `\r`, `\n`, `\uXXXX`), needed for GitHub API descriptions.
+- Build script explicitly references `System.dll` for `HttpWebRequest`/`WebClient`/`WebException`.
+- Version metadata updated to 1.4.0.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

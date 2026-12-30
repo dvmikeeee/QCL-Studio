@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Windows.Forms;
@@ -19,9 +20,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
-[assembly: AssemblyInformationalVersion("1.3.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyInformationalVersion("1.4.0")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -334,7 +335,36 @@ class MiniJson {
         double dv=0; double.TryParse(s.Substring(st,p-st), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv); return dv;
     }
     string Key(){ Ws(); if(p<s.Length && s[p]=='"') return Str(); int st=p; while(p<s.Length && s[p]!=':' && s[p]!=',' && s[p]!='}') p++; return s.Substring(st,p-st).Trim(); }
-    string Str(){ if(p<s.Length && s[p]=='"') p++; var sb=new StringBuilder(); while(p<s.Length && s[p]!='"'){ if(s[p]=='\\' && p+1<s.Length){ p++; char e=s[p]; sb.Append(e=='n'?'\n':(e=='t'?'\t':e)); } else sb.Append(s[p]); p++; } if(p<s.Length) p++; return sb.ToString(); }
+    string Str(){
+        if(p<s.Length && s[p]=='"') p++;
+        var sb=new StringBuilder();
+        while(p<s.Length && s[p]!='"'){
+            char c=s[p++];
+            if(c=='\\' && p<s.Length){
+                char e=s[p++];
+                switch(e){
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'u':
+                        if(p+4<=s.Length){
+                            int code=0; bool ok=true;
+                            for(int u=0;u<4;u++){ char hc=s[p+u]; int hv=-1; if(hc>='0'&&hc<='9') hv=hc-'0'; else if(hc>='a'&&hc<='f') hv=10+hc-'a'; else if(hc>='A'&&hc<='F') hv=10+hc-'A'; else { ok=false; break; } code=(code<<4)|hv; }
+                            if(ok){ sb.Append((char)code); p+=4; } else sb.Append('u');
+                        } else sb.Append('u');
+                        break;
+                    case '"': sb.Append('"'); break;
+                    case '\\': sb.Append('\\'); break;
+                    case '/': sb.Append('/'); break;
+                    default: sb.Append(e); break;
+                }
+            } else if(c!='\r') sb.Append(c);
+        }
+        if(p<s.Length && s[p]=='"') p++;
+        return sb.ToString();
+    }
     public static Dictionary<string,object> AsDict(object o){ return o as Dictionary<string,object>; }
     public static List<object> AsList(object o){ return o as List<object>; }
     public static float Num(Dictionary<string,object> d,string k,float def){ if(d==null || !d.ContainsKey(k)) return def; object v=d[k]; if(v is double) return (float)(double)v; if(v is bool) return ((bool)v)?1f:0f; return def; }
@@ -447,21 +477,27 @@ class QcSoundLib {
         return r;
     }
 }
+class UpdateInfo {
+    public string Tag="", Version="", Name="", Body="", HtmlUrl="", PublishedAt="", DownloadUrl="";
+    public bool Newer=false;
+}
 class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.3.0";
+    public const string AppVersion = "1.4.0";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
     public const string AppOrigin = "https://github.com/dvmikeeee/QCL-Studio";
     public const string AppSiteUrl = "https://qlivers.ru/";
     public const string AppDonateUrl = "https://www.donationalerts.com/r/mijkeeee";
+    public const string AppReleasesApiUrl = "https://api.github.com/repos/dvmikeeee/QCL-Studio/releases/latest";
+    public const string AppRawExeUrl = "https://raw.githubusercontent.com/dvmikeeee/QCL-Studio/{0}/ModelViewerNative.exe";
     public bool PreFilterMessage(ref Message m){ const int WM_XBUTTONUP=0x020C; if(m.Msg==WM_XBUTTONUP){ int hi=(m.WParam.ToInt32()>>16)&0xffff; if(hi==1){ NavBack(); return true; } if(hi==2){ NavForward(); return true; } } return false; }
     IntPtr hdc, hglrc; Timer timer; float yaw=35f,pitch=20f,dist=60f, panX=0f, panY=0f; Point lastMouse; bool dragging, dragPan; Model model; string exeDir, logPath, currentDir="", qcRoot="D:\\QC";
     int fpsFrames=0; DateTime fpsLast=DateTime.UtcNow; double fpsValue=0;
-    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel, donateLabel;
+    MenuStrip menu; StatusStrip status; ToolStripStatusLabel statusLabel, donateLabel, updateLabel;
     Panel left, glHost, bottom, detailsPanel, skinsPanel, toolsPanel, accessoriesPanel, animPanel; ListBox files, variants, skinsList, animList; CheckedListBox details, accessoriesList; bool fillingAccessories=false; bool fillingAnimList=false; Label animTitleLbl, animHintLbl;
     QlPlayerState qlPlayer=null; string startupQlSkin="", startupQlAnim=""; float startupQlFrame=-1f; List<AccessoryDef> accessoryDefs=new List<AccessoryDef>(); Dictionary<string,string> activeAccessorySlot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); Dictionary<string,List<Surface>> activeAccessorySurfaces=new Dictionary<string,List<Surface>>(StringComparer.OrdinalIgnoreCase); CheckBox chkTextures, chkFirstPerson, chkWorldModels; string lastScanKind=null; TextBox pathBox,qcBox, logBox; Label info; int selectedSurface=-1; bool showTextures=true; bool fillingDetails=false;
     string currentModelPath=""; string currentSkin=""; int lastFxRemoved=0; bool[] animVisible=null;
@@ -489,6 +525,8 @@ class ViewerForm : Form, IMessageFilter {
     List<Surface> companionSurfaces=new List<Surface>(); float[][] compSkin=null;
     int compAction=0, compShotsFired=0; double compActionStart=0, compNextShot=0, compDeadUntil=0; bool compDead=false;
     bool cliCompAction=false, cliCompBreak=false; string startupCompSkin="";
+    // --- GitHub release update checker ---
+    bool updateChecking=false, updateInstalling=false, cliUpdateCheck=false, cliNoUpdateCheck=false; UpdateInfo latestUpdate=null;
     QcSoundLib compSfxLib=null, compVoLib=null; List<QcSoundItem> compSfxItems=null, compVoItems=null;
     string auditDir="", auditOut="", shotsDir=""; bool auditStarted=false; float startupAnimFrame=-1f; float startupDist=0f, startupYaw=float.NaN, startupPitch=float.NaN; bool showFirstPerson=true, showWorldModels=true, showCompanion=true;
     Dictionary<uint,string> texIdPath=new Dictionary<uint,string>();
@@ -550,6 +588,7 @@ class ViewerForm : Form, IMessageFilter {
             " - Original rigged companions: Strogg & Peeker Recon Drone (Default/Angelic/Lore variants, 34/18/23-bone rigs) and Eisen/Engineer Turret (45-bone rig), with real Morpheme locomotion/idle/deploy/shoot animations.\r\n" +
             " - Companion interaction: View -> Companion action (drone deploy/fly/shoot plasma, turret unfold/fire burst), destroy/break with explosion and respawn; original muzzle locators, projectile FX and original drone/turret sounds + champion VO (View -> Companion drone variant).\r\n" +
             " - CLI companion diagnostics: --compaction, --compbreak, --compskin <auto|default|angelic|lore>.\r\n" +
+            " - Built-in GitHub updater: automatic update check on startup and Help/Tools -> Check for updates..., new-version notification with full release notes/description, status-bar update badge, one-click download + automatic exe replacement and restart; CLI: --updatecheck, --noupdatecheck.\r\n" +
             " - Rig/skin animation playback, rest pose, idle/shoot/reload weapon animation.\r\n" +
             " - Full QC animation library: all original Morpheme clips for 17 champions in a clip panel (menu + gameplay + abilities + taunts).\r\n" +
             " - Weapon animation clip browser: all TPL-baked clips per weapon (shoot, muzzle, QD_*, reload, barrel, zoom, empty).\r\n" +
@@ -622,18 +661,23 @@ class ViewerForm : Form, IMessageFilter {
         var quit = new ToolStripMenuItem("Exit"); quit.Click+=(s,e)=>Close();
         file.DropDownItems.Add(open); file.DropDownItems.Add(openFolder); file.DropDownItems.Add(shot); file.DropDownItems.Add(quit); menu.Items.Add(file);
         var help = new ToolStripMenuItem("Help");
+        var updItem = new ToolStripMenuItem("Check for updates...");
+        updItem.Click += (s,e) => StartUpdateCheck(true);
         var descItem = new ToolStripMenuItem("Description...");
         descItem.Click += (s,e) => ShowAppInfo("desc");
         var about = new ToolStripMenuItem("About us...");
         about.Click += (s,e) => ShowAppInfo("about");
-        help.DropDownItems.Add(descItem); help.DropDownItems.Add(about);
+        help.DropDownItems.Add(updItem); help.DropDownItems.Add(new ToolStripSeparator()); help.DropDownItems.Add(descItem); help.DropDownItems.Add(about);
         Controls.Add(menu); MainMenuStrip=menu;
         status=new StatusStrip();
         statusLabel=new ToolStripStatusLabel("Ready"){Spring=true, TextAlign=ContentAlignment.MiddleLeft};
         donateLabel=new ToolStripStatusLabel("♥ Donate"){Alignment=ToolStripItemAlignment.Right, BackColor=Color.FromArgb(214,75,42), ForeColor=Color.White, Font=new Font("Segoe UI",9f,FontStyle.Bold), Padding=new Padding(8,2,8,2), Margin=new Padding(4,1,4,1), ToolTipText="Donate (optional) — support https://qlivers.ru/ and QCL Studio"};
         donateLabel.Click += (s,e) => { try { Process.Start(new ProcessStartInfo(AppDonateUrl){UseShellExecute=true}); SetStatus("Donate: " + AppDonateUrl); } catch {} };
         donateLabel.Paint += (s,e) => { try { using(var b=new SolidBrush(Color.FromArgb(214,75,42))) e.Graphics.FillRectangle(b, new Rectangle(0,0,donateLabel.Width,donateLabel.Height)); TextRenderer.DrawText(e.Graphics, donateLabel.Text, donateLabel.Font, new Rectangle(0,0,donateLabel.Width,donateLabel.Height), Color.White, TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter); } catch {} };
-        status.Items.Add(statusLabel); status.Items.Add(donateLabel); Controls.Add(status);
+        updateLabel=new ToolStripStatusLabel("Update available"){Alignment=ToolStripItemAlignment.Right, Visible=false, BackColor=Color.FromArgb(38,112,72), ForeColor=Color.White, Font=new Font("Segoe UI",9f,FontStyle.Bold), Padding=new Padding(8,2,8,2), Margin=new Padding(4,1,4,1), ToolTipText="New QCL Studio release available - click to view release notes"};
+        updateLabel.Click += (s,e)=>{ if(latestUpdate!=null && latestUpdate.Newer) ShowUpdateDialog(latestUpdate, true); else StartUpdateCheck(true); };
+        updateLabel.Paint += (s,e) => { try{ using(var b=new SolidBrush(Color.FromArgb(38,112,72))) e.Graphics.FillRectangle(b, new Rectangle(0,0,updateLabel.Width,updateLabel.Height)); TextRenderer.DrawText(e.Graphics, updateLabel.Text, updateLabel.Font, new Rectangle(0,0,updateLabel.Width,updateLabel.Height), Color.White, TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter); } catch {} };
+        status.Items.Add(statusLabel); status.Items.Add(updateLabel); status.Items.Add(donateLabel); Controls.Add(status);
         bottom = new Panel{Dock=DockStyle.Bottom, Height=140, BackColor=Color.FromArgb(18,20,24)};
         var logTop = new Panel{Dock=DockStyle.Top, Height=28};
         var lblLog = new Label{Text="Log", ForeColor=Color.Gainsboro, Dock=DockStyle.Left, Width=80};
@@ -730,10 +774,13 @@ class ViewerForm : Form, IMessageFilter {
         btnBatchQl.Click+=(ss,e)=>ShowBatchQlDialog();
         var btnSounds=new Button{Text="QC Sounds & VO...", Dock=DockStyle.Top, Height=24};
         btnSounds.Click+=(ss,e)=>ShowQcSoundBrowser();
+        var btnUpdates=new Button{Text="Check for updates...", Dock=DockStyle.Top, Height=24};
+        btnUpdates.Click+=(ss,e)=>StartUpdateCheck(true);
         info=new Label{Text="Open .md3/.qcm1 or select QC root", ForeColor=Color.LightGreen, Dock=DockStyle.Top, Height=60};
 
         toolsTop.Controls.Add(btnBatchQl);
         toolsTop.Controls.Add(btnSounds);
+        toolsTop.Controls.Add(btnUpdates);
         toolsTop.Controls.Add(btnScreenshot);
         toolsTop.Controls.Add(btnToggle);
         toolsTop.Controls.Add(btnBatch);
@@ -984,13 +1031,279 @@ class ViewerForm : Form, IMessageFilter {
         timer=new Timer{Interval=16}; timer.Tick+=(ss,e)=>{ if(qcSounds!=null) qcSounds.Update(); TickAnim(); glHost.Invalidate(); MaybeRunAudit(); }; timer.Start();
         KeyPreview=true; KeyDown+=(ss,e)=>{ if(e.KeyCode==Keys.Space || e.KeyCode==Keys.Enter){ if(model!=null && wProfile!=null && wProfile.Kind!="melee") FireWeapon(); else TriggerHit(); e.Handled=true; } else if(e.KeyCode==Keys.F){ FireWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.R){ ReloadWeapon(); e.Handled=true; } else if(e.KeyCode==Keys.F12){ SaveScreenshot(); e.Handled=true; } else if(e.KeyCode==Keys.Home){ yaw=35f; pitch=20f; dist=11.5f; panX=0f; panY=0f; glHost.Invalidate(); e.Handled=true; } };
         try{ if(args!=null){ for(int ai=0; ai+1<args.Length; ai++){ if(args[ai]=="--wskin"){ startupWeaponSkin=args[ai+1]; ai++; } else if(args[ai]=="--wcolor"){ int cp; if(int.TryParse(args[ai+1], out cp)) startupColorPreset=cp; ai++; } else if(args[ai]=="--fire"){ startupAutoFire=true; } else if(args[ai]=="--reload"){ startupReload=true; } else if(args[ai]=="--anim"){ startupAnimClip=args[ai+1]; ai++; } else if(args[ai]=="--animframe"){ float af; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out af)) startupAnimFrame=af; ai++; } else if(args[ai]=="--accessory"){ startupAccessory=args[ai+1]; ai++; } else if(args[ai]=="--qlskin"){ startupQlSkin=args[ai+1]; ai++; } else if(args[ai]=="--qlanim"){ startupQlAnim=args[ai+1]; ai++; } else if(args[ai]=="--qlframe"){ float qf; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out qf)) startupQlFrame=qf; ai++; } else if(args[ai]=="--nocompanion"){ showCompanion=false; } else if(args[ai]=="--audit"){ auditDir=args[ai+1]; ai++; } else if(args[ai]=="--auditout"){ auditOut=args[ai+1]; ai++; } else if(args[ai]=="--shots"){ shotsDir=args[ai+1]; ai++; } else if(args[ai]=="--dist"){ float dv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out dv)) startupDist=dv; ai++; } else if(args[ai]=="--yaw"){ float yv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out yv)) startupYaw=yv; ai++; } else if(args[ai]=="--pitch"){ float pv; if(float.TryParse(args[ai+1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pv)) startupPitch=pv; ai++; } } if(args!=null && args.Length>1 && args[args.Length-1]=="--fire") startupAutoFire=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--reload") startupReload=true; if(args!=null && args.Length>1 && args[args.Length-1]=="--nocompanion") showCompanion=false; } }catch{} if(!showCompanion && miCompanionMenu!=null) miCompanionMenu.Checked=false;
-        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--soundtest" && ai+1<args.Length){ cliSoundTest=args[ai+1]; ai++; } else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } else if(args[ai]=="--compaction") cliCompAction=true; else if(args[ai]=="--compbreak") cliCompBreak=true; else if(args[ai]=="--compskin" && ai+1<args.Length){ startupCompSkin=args[ai+1]; ai++; } } }catch{}
+        try{ if(args!=null) for(int ai=0; ai<args.Length; ai++){ if(args[ai]=="--batchql") cliBatchQl=true; else if(args[ai]=="--keepfx") cliBatchKeepFx=true; else if(args[ai]=="--soundtest" && ai+1<args.Length){ cliSoundTest=args[ai+1]; ai++; } else if(args[ai]=="--batchout" && ai+1<args.Length){ cliBatchOut=args[ai+1]; ai++; } else if(args[ai]=="--compaction") cliCompAction=true; else if(args[ai]=="--compbreak") cliCompBreak=true; else if(args[ai]=="--compskin" && ai+1<args.Length){ startupCompSkin=args[ai+1]; ai++; } else if(args[ai]=="--updatecheck") cliUpdateCheck=true; else if(args[ai]=="--noupdatecheck") cliNoUpdateCheck=true; } }catch{}
         if(cliBatchQl){ this.Shown += (ss,e)=>{ try{ RunBatchQlCli(); }catch(Exception ex){ Log("CLI BATCHQL ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
         if(!string.IsNullOrEmpty(cliSoundTest)){ this.Shown += (ss,e)=>{ try{ RunSoundTestCli(cliSoundTest); }catch(Exception ex){ Log("CLI SOUNDTEST ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
+        if(cliUpdateCheck){ this.Shown += (ss,e)=>{ try{ RunUpdateCheckCli(); }catch(Exception ex){ Log("CLI UPDATECHECK ERR "+ex.Message); } try{ this.Close(); }catch{} }; }
+        if(!cliNoUpdateCheck && !cliUpdateCheck && !cliBatchQl && string.IsNullOrEmpty(cliSoundTest) && string.IsNullOrEmpty(auditDir)){
+            this.Shown += (ss,e)=>{
+                var ut=new Timer{Interval=1500};
+                ut.Tick += (s2,e2)=>{ ut.Stop(); ut.Dispose(); StartUpdateCheck(false); };
+                ut.Start();
+            };
+        }
         if(args!=null && args.Length>0 && File.Exists(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else if(args!=null && args.Length>0 && Directory.Exists(args[0]) && IsQlPlayerDir(args[0])) { this.Shown += (ss,e)=>{ try{ TryLoad(args[0]); GoToDir(Path.GetDirectoryName(args[0]), true); }catch(Exception ex){ Log("STARTLOAD ERR "+ex.Message); } }; } else { GoToDir("::drives", true); }
     }
     void Log(string msg){ try{ var line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff ") + msg; File.AppendAllText(logPath, line + Environment.NewLine); if(logBox!=null){ if(logBox.InvokeRequired) logBox.BeginInvoke((Action)(()=>{ logBox.AppendText(line+Environment.NewLine); })); else logBox.AppendText(line+Environment.NewLine); } }catch{} }
     void SetStatus(string s){ statusLabel.Text=s; Log(s); }
+    static string NormVersion(string s){
+        s=(s??"").Trim();
+        if(s.StartsWith("v",StringComparison.OrdinalIgnoreCase)) s=s.Substring(1);
+        int cut=s.IndexOfAny(new[]{'-','+'}); if(cut>=0) s=s.Substring(0,cut);
+        return s;
+    }
+    static int[] VersionParts(string s){
+        s=NormVersion(s); var a=new int[4]; var parts=s.Split('.');
+        for(int i=0;i<parts.Length && i<4;i++){ int n; int.TryParse(parts[i], out n); a[i]=n; }
+        return a;
+    }
+    static int CompareVersions(string a,string b){
+        var x=VersionParts(a); var y=VersionParts(b);
+        for(int i=0;i<4;i++){ if(x[i]!=y[i]) return x[i]>y[i]?1:-1; }
+        return 0;
+    }
+    static string JsonStr(Dictionary<string,object> d,string k){
+        if(d==null || !d.ContainsKey(k)) return "";
+        object v=d[k]; return v==null?"":Convert.ToString(v);
+    }
+    static string FormatReleaseDate(string iso){
+        DateTime dt;
+        if(DateTime.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out dt)) return dt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        return iso??"";
+    }
+    UpdateInfo FetchLatestUpdate(){
+        try{ ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol | (SecurityProtocolType)3072; }catch{}
+        string json="";
+        try{
+            var req=(HttpWebRequest)WebRequest.Create(AppReleasesApiUrl);
+            req.UserAgent="QCLStudio/"+AppVersion+" ("+AppOrigin+")";
+            req.Accept="application/vnd.github+json";
+            req.Timeout=12000; req.ReadWriteTimeout=12000;
+            req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+            using(var resp=req.GetResponse())
+            using(var sr=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){ json=sr.ReadToEnd(); }
+        }catch(WebException we){
+            string msg=we.Message;
+            try{
+                if(we.Response!=null){
+                    var hr=(HttpWebResponse)we.Response;
+                    using(var sr=new StreamReader(hr.GetResponseStream(),Encoding.UTF8)){ string eb=sr.ReadToEnd(); if(!string.IsNullOrEmpty(eb) && eb.Length<300) msg += " - " + eb; }
+                }
+            }catch{}
+            throw new Exception(msg);
+        }
+        var root=MiniJson.AsDict(MiniJson.Parse(json));
+        if(root==null) throw new Exception("Invalid release JSON from GitHub");
+        var u=new UpdateInfo();
+        u.Tag=JsonStr(root,"tag_name"); u.Name=JsonStr(root,"name"); u.Body=JsonStr(root,"body");
+        u.HtmlUrl=JsonStr(root,"html_url"); u.PublishedAt=JsonStr(root,"published_at");
+        u.Version=NormVersion(u.Tag); if(string.IsNullOrEmpty(u.Version)) u.Version=NormVersion(u.Name);
+        if(string.IsNullOrEmpty(u.HtmlUrl)) u.HtmlUrl=AppOrigin+"/releases";
+        u.Newer=CompareVersions(u.Version,AppVersion)>0;
+        var assets=MiniJson.AsList(root.ContainsKey("assets")?root["assets"]:null);
+        if(assets!=null){
+            foreach(var a in assets){
+                var ad=MiniJson.AsDict(a); if(ad==null) continue;
+                if(string.Equals(JsonStr(ad,"name"),"ModelViewerNative.exe",StringComparison.OrdinalIgnoreCase)){ u.DownloadUrl=JsonStr(ad,"browser_download_url"); if(!string.IsNullOrEmpty(u.DownloadUrl)) break; }
+            }
+        }
+        if(string.IsNullOrEmpty(u.DownloadUrl)){
+            string tag=string.IsNullOrEmpty(u.Tag)?("v"+u.Version):u.Tag;
+            u.DownloadUrl=string.Format(AppRawExeUrl, Uri.EscapeDataString(tag));
+        }
+        return u;
+    }
+    static string UpdateStatePath(){
+        try{
+            string b=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if(string.IsNullOrEmpty(b)) b=Path.GetTempPath();
+            string d=Path.Combine(b,"QCLStudio"); Directory.CreateDirectory(d);
+            return Path.Combine(d,"update_state.txt");
+        }catch{ return Path.Combine(Path.GetTempPath(),"qcl_update_state.txt"); }
+    }
+    static string GetDismissedUpdateVersion(){
+        try{ string p=UpdateStatePath(); if(File.Exists(p)) return File.ReadAllText(p).Trim(); }catch{}
+        return "";
+    }
+    static void SetDismissedUpdateVersion(string v){
+        try{ File.WriteAllText(UpdateStatePath(), v??""); }catch{}
+    }
+    void RunUpdateCheckCli(){
+        try{
+            Log("UPDATECHECK current="+AppVersion);
+            var info=FetchLatestUpdate();
+            Log("UPDATECHECK latest="+info.Tag+" version="+info.Version+" newer="+info.Newer+" name="+info.Name+" url="+info.HtmlUrl+" download="+info.DownloadUrl+" notesLen="+(info.Body==null?0:info.Body.Length));
+            if(!string.IsNullOrEmpty(info.Body)){
+                Log("UPDATECHECK NOTES BEGIN");
+                foreach(var line in info.Body.Replace("\r\n","\n").Replace("\r","\n").Split('\n')) Log("UPDATECHECK | "+line);
+                Log("UPDATECHECK NOTES END");
+            }
+        }catch(Exception ex){ Log("UPDATECHECK ERR "+ex.Message); }
+    }
+    void StartUpdateCheck(bool manual){
+        if(updateChecking || updateInstalling){ if(manual) SetStatus("Update check already in progress..."); return; }
+        updateChecking=true;
+        if(manual){ SetStatus("Checking GitHub releases for updates..."); try{ if(updateLabel!=null) updateLabel.Text="Checking..."; }catch{} }
+        var th=new System.Threading.Thread(()=>{
+            UpdateInfo info=null; string err=null;
+            try{ info=FetchLatestUpdate(); }catch(Exception ex){ err=ex.Message; }
+            try{ BeginInvoke((Action)(()=>{ updateChecking=false; OnUpdateCheckDone(info,err,manual); })); }catch{}
+        });
+        th.IsBackground=true; th.Start();
+    }
+    void OnUpdateCheckDone(UpdateInfo info,string err,bool manual){
+        if(IsDisposed) return;
+        if(err!=null || info==null){
+            string e=err??"unknown error";
+            Log("UPDATE CHECK ERR "+e);
+            if(manual) MessageBox.Show(this,"Could not check for updates:\r\n"+e+"\r\n\r\nYou can check releases manually:\r\n"+AppOrigin+"/releases","QCL Studio - update check",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            return;
+        }
+        latestUpdate=info;
+        Log("UPDATE CHECK current="+AppVersion+" latest="+info.Tag+" version="+info.Version+" newer="+info.Newer+" name="+info.Name);
+        if(updateLabel!=null){
+            updateLabel.Visible=info.Newer;
+            if(info.Newer) updateLabel.Text="Update v"+info.Version+" available";
+        }
+        if(info.Newer){
+            string dismissed=GetDismissedUpdateVersion();
+            if(manual || !string.Equals(dismissed,info.Version,StringComparison.OrdinalIgnoreCase)){
+                if(manual) SetStatus("Update available: v"+info.Version);
+                ShowUpdateDialog(info, manual);
+            }
+        } else if(manual){
+            SetStatus("QCL Studio is up to date (v"+AppVersion+")");
+            ShowUpdateDialog(info, true);
+        }
+    }
+    void ShowUpdateDialog(UpdateInfo info,bool manual){
+        if(info==null || IsDisposed) return;
+        bool newer=info.Newer;
+        var dlg=new Form{Text=(newer?"Update available":"Up to date")+" - "+AppDisplayName, Width=770, Height=620, StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false, ShowInTaskbar=false, BackColor=Color.FromArgb(24,28,34), ForeColor=Color.Gainsboro, Font=new Font("Segoe UI",9f)};
+        var title=new Label{Text=newer?("New version available: v"+info.Version):("You have the latest version"), Font=new Font("Segoe UI",15f,FontStyle.Bold), ForeColor=Color.White, Left=20, Top=14, Width=710, Height=32};
+        string pub=FormatReleaseDate(info.PublishedAt);
+        string subText="Installed: v"+AppVersion+"    |    Latest: "+(string.IsNullOrEmpty(info.Tag)?("v"+info.Version):info.Tag)+(string.IsNullOrEmpty(pub)?"":("  ("+pub+")"));
+        var sub=new Label{Text=subText, ForeColor=Color.FromArgb(170,200,220), Left=20, Top=50, Width=710, Height=22};
+        string heading=string.IsNullOrEmpty(info.Name)?("Release "+(string.IsNullOrEmpty(info.Tag)?("v"+info.Version):info.Tag)):info.Name;
+        var relTitle=new Label{Text=heading, Font=new Font("Segoe UI",10f,FontStyle.Bold), ForeColor=Color.White, Left=20, Top=80, Width=710, Height=24};
+        string body=string.IsNullOrEmpty(info.Body)?"(No release description provided.)":info.Body.Replace("\r\n","\n").Replace("\r","\n");
+        var notes=new TextBox{Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, WordWrap=true, Left=20, Top=110, Width=710, Height=342, BackColor=Color.FromArgb(18,20,24), ForeColor=Color.Gainsboro, BorderStyle=BorderStyle.FixedSingle, Font=new Font("Consolas",9.5f), Text=body};
+        var statusLbl=new Label{Text=newer?("Click 'Install update' to download v"+info.Version+" and restart QCL Studio automatically."):("You are running the latest release (v"+AppVersion+")."), ForeColor=Color.FromArgb(170,200,220), Left=20, Top=464, Width=710, Height=38};
+        Func<string,int,int,Button> mkBtn=(txt,x,w)=>{ var b=new Button{Text=txt, Left=x, Top=516, Width=w, Height=30, FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(40,40,46), ForeColor=Color.Gainsboro}; b.FlatAppearance.BorderColor=Color.FromArgb(90,90,100); return b; };
+        var btnRelease=mkBtn("Open release page",newer?180:20,newer?180:180);
+        btnRelease.Click += (s,e)=>{ try{ Process.Start(new ProcessStartInfo(info.HtmlUrl){UseShellExecute=true}); }catch{} };
+        Button btnInstall=null, btnLater=null;
+        bool installRequested=false;
+        if(newer){
+            btnInstall=mkBtn("Install update",20,150);
+            btnInstall.BackColor=Color.FromArgb(38,112,72); btnInstall.ForeColor=Color.White; btnInstall.Font=new Font("Segoe UI",9f,FontStyle.Bold);
+            btnLater=mkBtn("Later",560,150);
+            btnInstall.Click += (s,e)=>{ installRequested=true; StartUpdateInstall(info,dlg,statusLbl,btnInstall,btnRelease,btnLater); };
+            btnLater.Click += (s,e)=>{ dlg.Close(); };
+            dlg.Controls.Add(btnInstall); dlg.Controls.Add(btnLater);
+        } else {
+            var btnClose=mkBtn("Close",560,150); btnClose.DialogResult=DialogResult.OK;
+            dlg.Controls.Add(btnClose); dlg.AcceptButton=btnClose; dlg.CancelButton=btnClose;
+        }
+        dlg.FormClosing += (s,e)=>{ if(updateInstalling) e.Cancel=true; };
+        dlg.Controls.AddRange(new Control[]{title,sub,relTitle,notes,statusLbl,btnRelease});
+        try{ dlg.ShowDialog(this); }catch{}
+        try{ dlg.Dispose(); }catch{}
+        if(newer && !installRequested) SetDismissedUpdateVersion(info.Version);
+    }
+    void StartUpdateInstall(UpdateInfo info,Form dlg,Label statusLbl,Button btnInstall,Button btnRelease,Button btnLater){
+        if(updateInstalling) return;
+        updateInstalling=true;
+        btnInstall.Enabled=false; btnRelease.Enabled=false; btnLater.Enabled=false;
+        statusLbl.Text="Downloading update v"+info.Version+"... please wait.";
+        string stagedBat=null; string err=null;
+        var th=new System.Threading.Thread(()=>{
+            try{ stagedBat=PrepareUpdateInstaller(info); }catch(Exception ex){ err=ex.Message; }
+            try{
+                BeginInvoke((Action)(()=>{
+                    updateInstalling=false;
+                    if(err!=null){
+                        statusLbl.Text="Update failed: "+err;
+                        btnInstall.Enabled=true; btnRelease.Enabled=true; btnLater.Enabled=true;
+                        Log("UPDATE DOWNLOAD ERR "+err);
+                        MessageBox.Show(dlg,"Could not download or prepare the update:\r\n"+err+"\r\n\r\nYou can open the release page and download it manually:\r\n"+info.HtmlUrl,"QCL Studio - update",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                        return;
+                    }
+                    Log("UPDATE INSTALL staged "+info.Version+" bat="+stagedBat);
+                    try{
+                        var psi=new ProcessStartInfo("cmd.exe","/c \""+stagedBat+"\"");
+                        psi.WindowStyle=ProcessWindowStyle.Hidden; psi.CreateNoWindow=true; psi.UseShellExecute=false;
+                        Process.Start(psi);
+                    }catch(Exception ex2){
+                        updateInstalling=false;
+                        statusLbl.Text="Update failed: "+ex2.Message;
+                        btnInstall.Enabled=true; btnRelease.Enabled=true; btnLater.Enabled=true;
+                        Log("UPDATE INSTALL LAUNCH ERR "+ex2.Message);
+                        MessageBox.Show(dlg,"Could not start the updater:\r\n"+ex2.Message+"\r\n\r\nYou can download it manually:\r\n"+info.HtmlUrl,"QCL Studio - update",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                        return;
+                    }
+                    statusLbl.Text="Restarting QCL Studio...";
+                    try{ dlg.Close(); }catch{}
+                    try{ this.Close(); }catch{}
+                    try{ Application.Exit(); }catch{}
+                }));
+            }catch{}
+        });
+        th.IsBackground=true; th.Start();
+    }
+    void DownloadUpdateFile(string url,string dest){
+        try{ ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol | (SecurityProtocolType)3072; }catch{}
+        var req=(HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent="QCLStudio/"+AppVersion;
+        req.Timeout=30000; req.ReadWriteTimeout=30000; req.AllowAutoRedirect=true;
+        using(var resp=req.GetResponse()) using(var rs=resp.GetResponseStream()) using(var fs=File.Create(dest)){ rs.CopyTo(fs); }
+    }
+    string PrepareUpdateInstaller(UpdateInfo info){
+        try{ ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol | (SecurityProtocolType)3072; }catch{}
+        string target=Application.ExecutablePath;
+        string appDir=Path.GetDirectoryName(target);
+        string probe=Path.Combine(appDir,".qcl_update_write_test");
+        try{ File.WriteAllText(probe,""); File.Delete(probe); }catch{ throw new Exception("No write access to application folder: "+appDir); }
+        string tmpDir=Path.Combine(Path.GetTempPath(),"QCLStudio_update");
+        Directory.CreateDirectory(tmpDir);
+        string newExe=Path.Combine(tmpDir,"ModelViewerNative.exe.new");
+        string url=info.DownloadUrl;
+        if(string.IsNullOrEmpty(url)) throw new Exception("No download URL in release");
+        Log("UPDATE DOWNLOAD "+url+" -> "+newExe);
+        try{ DownloadUpdateFile(url,newExe); }
+        catch(Exception ex){
+            string fallback=string.Format(AppRawExeUrl,"main");
+            if(string.Equals(url,fallback,StringComparison.OrdinalIgnoreCase)) throw new Exception("Download failed: "+ex.Message);
+            Log("UPDATE DOWNLOAD fallback "+fallback);
+            try{ DownloadUpdateFile(fallback,newExe); }
+            catch(Exception ex2){ throw new Exception("Download failed: "+ex.Message+" / fallback: "+ex2.Message); }
+        }
+        var fi=new FileInfo(newExe);
+        if(fi.Length<50000) throw new Exception("Downloaded file is too small ("+fi.Length+" bytes)");
+        byte[] hdr=new byte[2]; using(var fs=File.OpenRead(newExe)){ fs.Read(hdr,0,2); }
+        if(hdr[0]!=(byte)'M' || hdr[1]!=(byte)'Z') throw new Exception("Downloaded file is not a Windows executable");
+        try{ var vi=FileVersionInfo.GetVersionInfo(newExe); Log("UPDATE DOWNLOADED size="+fi.Length+" version="+(vi.FileVersion??"?")); }catch{}
+        string bat=Path.Combine(tmpDir,"apply_update.cmd");
+        var sb=new StringBuilder();
+        sb.AppendLine("@echo off");
+        sb.AppendLine("setlocal");
+        sb.AppendLine("set \"PID="+Process.GetCurrentProcess().Id+"\"");
+        sb.AppendLine("set \"TGT="+target+"\"");
+        sb.AppendLine("set \"NEW="+newExe+"\"");
+        sb.AppendLine("set \"APPDIR="+appDir+"\"");
+        sb.AppendLine(":wait");
+        sb.AppendLine("tasklist /FI \"PID eq %PID%\" /NH 2>NUL | find \"%PID%\" >NUL");
+        sb.AppendLine("if not errorlevel 1 (");
+        sb.AppendLine("  ping -n 2 127.0.0.1 >NUL");
+        sb.AppendLine("  goto wait");
+        sb.AppendLine(")");
+        sb.AppendLine("copy /Y \"%NEW%\" \"%TGT%\" >NUL");
+        sb.AppendLine("if errorlevel 1 exit /b 1");
+        sb.AppendLine("start \"\" /D \"%APPDIR%\" \"%TGT%\"");
+        sb.AppendLine("del \"%~f0\" >NUL 2>NUL");
+        File.WriteAllText(bat,sb.ToString(),Encoding.Default);
+        return bat;
+    }
     void PushHistory(string path){ if(string.IsNullOrEmpty(path)) return; if(historyIndex>=0 && historyIndex<history.Count && history[historyIndex]==path) return; if(historyIndex < history.Count-1) history.RemoveRange(historyIndex+1, history.Count-historyIndex-1); history.Add(path); historyIndex=history.Count-1; }
     List<string> dirHistory = new List<string>(); int dirHistoryIndex = -1;
     void PushDirHistory(string dir){
