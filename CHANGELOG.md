@@ -3,6 +3,19 @@
 All notable changes to QCL Studio by mijkeeee are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows Semantic Versioning.
 
+## [1.0.11] - 2026-12-30
+
+### Fixed
+
+- Hair/feather surfaces (`h_feathers`, feather/plume names) are now detected on MD3 surfaces, loaded with their alpha channel and alpha-tested instead of forced opaque (fixes Hunter's feather planes and hidden face in QL player models).
+- QL player / rigged character lighting brightness increased to match the in-game QL look (faces and dark character skins no longer appear too dark); weapon lighting unchanged.
+- Athena animated player: hands and fingers now keep full geometry detail with exact source-vertex skin weights (fixes spiky fingers from body decimation); body/legs remain 1200-tri for compact size.
+
+### Changed
+
+- QCM1->MD3 player converter carries source vertex indices through weld/merge/simplify and splits hand geometry out of body decimation when `--anim-tris` is used.
+- Version metadata updated to 1.0.11.
+
 ## [1.0.10] - 2026-12-30
 
 ### Added

@@ -19,9 +19,9 @@ using System.Windows.Forms;
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("1.0.10.0")]
-[assembly: AssemblyFileVersion("1.0.10.0")]
-[assembly: AssemblyInformationalVersion("1.0.10")]
+[assembly: AssemblyVersion("1.0.11.0")]
+[assembly: AssemblyFileVersion("1.0.11.0")]
+[assembly: AssemblyInformationalVersion("1.0.11")]
 
 class GL {
     [DllImport("opengl32.dll")] public static extern IntPtr wglCreateContext(IntPtr hdc);
@@ -347,7 +347,7 @@ class ViewerForm : Form, IMessageFilter {
     public const string AppName = "QCL Studio";
     public const string AppBrand = "by mijkeeee";
     public const string AppDisplayName = AppName + " " + AppBrand;
-    public const string AppVersion = "1.0.10";
+    public const string AppVersion = "1.0.11";
     public const string AppAuthor = "mijkeeee";
     public const string AppCopyright = "Copyright (c) 2026 mijkeeee";
     public const string AppLicense = "PolyForm Noncommercial 1.0.0 (non-commercial use with attribution)";
@@ -414,7 +414,7 @@ class ViewerForm : Form, IMessageFilter {
     bool fxOk=false; uint fxProg=0;
     int fxU_Tex=-1,fxU_Color=-1,fxU_Alpha=-1,fxU_Time=-1,fxU_Mode=-1,fxU_Spin=-1,fxU_Phase=-1,fxU_ScrollU=-1,fxU_ScrollV=-1,fxU_UvCx=-1,fxU_UvCy=-1,fxU_UvRx=-1,fxU_UvRy=-1;
     int uOrbCenter=-1;
-    int uAlbedo=-1,uNormalMap=-1,uHasNormal=-1,uFlipY=-1,uNormalStrength=-1,uLightDir=-1,uFillDir=-1,uTint=-1,uEmissiveTint=-1,uSpecMap=-1,uEmissiveMap=-1,uHasSpec=-1,uHasEmissive=-1,uOpacity=-1,uUseAlbedoAlpha=-1,uAlphaTest=-1,uTime=-1,uIsHair=-1,uHairAmp=-1,uColorMask=-1,uUseColorMask=-1,uColorA=-1,uColorB=-1,uDarkOrb=-1;
+    int uAlbedo=-1,uNormalMap=-1,uHasNormal=-1,uFlipY=-1,uNormalStrength=-1,uLightDir=-1,uFillDir=-1,uTint=-1,uEmissiveTint=-1,uSpecMap=-1,uEmissiveMap=-1,uHasSpec=-1,uHasEmissive=-1,uOpacity=-1,uUseAlbedoAlpha=-1,uAlphaTest=-1,uTime=-1,uIsHair=-1,uHairAmp=-1,uColorMask=-1,uUseColorMask=-1,uColorA=-1,uColorB=-1,uDarkOrb=-1,uLightMul=-1;
     GL.CreateShaderFn fCreateShader; GL.ShaderSourceFn fShaderSource; GL.CompileShaderFn fCompileShader; GL.GetShaderivFn fGetShaderiv; GL.GetShaderInfoLogFn fGetShaderInfoLog;
     GL.CreateProgramFn fCreateProgram; GL.AttachShaderFn fAttachShader; GL.LinkProgramFn fLinkProgram; GL.GetProgramivFn fGetProgramiv; GL.GetProgramInfoLogFn fGetProgramInfoLog;
     GL.UseProgramFn fUseProgram; GL.GetUniformLocationFn fGetUniformLocation; GL.Uniform1iFn fUniform1i; GL.Uniform1fFn fUniform1f; GL.Uniform3fFn fUniform3f; GL.ActiveTextureFn fActiveTexture;
@@ -1805,7 +1805,7 @@ class ViewerForm : Form, IMessageFilter {
                 var clean=v.Replace('\\','/');
                 var texName=Path.GetFileNameWithoutExtension(clean);
                 string tpath=FindQlTexturePath(qp.Dir, clean);
-                uint id=(tpath!=null)?LoadTextureOpaque(tpath):TryLoadTexture(qp.Dir, texName, texName);
+                uint id=(tpath!=null)?(srf.IsHair?LoadTexture(tpath):LoadTextureOpaque(tpath)):TryLoadTexture(qp.Dir, texName, texName);
                 if(id!=0){ srf.TexId=id; srf.TexName=texName; srf.OriginalTexId=id; srf.OriginalTexName=texName; srf.NormalId=0; applied++; }
             }
         }
@@ -1992,7 +1992,7 @@ class ViewerForm : Form, IMessageFilter {
     }
     static bool IsHairSurfaceName(string s){
         if(string.IsNullOrEmpty(s)) return false;
-        return System.Text.RegularExpressions.Regex.IsMatch(s, @"(^|[^a-z])hair([^a-z]|$)|(^|[^a-z])(fur|beard|mustache|eyelash|eyebrow|fuzz)([^a-z]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return System.Text.RegularExpressions.Regex.IsMatch(s, @"(^|[^a-z])hair([^a-z]|$)|(^|[^a-z])(fur|beard|mustache|eyelash|eyebrow|fuzz|feather|feathers|plume|plumes)([^a-z]|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
     void ComputeHairSwaySurface(Surface s, float px, float py, float pz){
         if(s==null || !s.IsHair) return;
@@ -2421,6 +2421,7 @@ class ViewerForm : Form, IMessageFilter {
             int ofsXyz=I32(b,so+100);
             int ofsEnd=I32(b,so+104);
             if(nShaders>0 && ofsShaders>0) srf.TexName = CStr(b, so+ofsShaders, 64);
+            srf.IsHair=IsHairSurfaceName((srf.Name??"")+" "+(srf.TexName??""));
 
             // load all frames
             int frameCount = Math.Max(1, nFrames);
@@ -2487,7 +2488,8 @@ class ViewerForm : Form, IMessageFilter {
                         string tn=CStr(b,o,64);
                         float ox=F32(b,o+64), oy=F32(b,o+68), oz=F32(b,o+72);
                         float a0=F32(b,o+76),a1=F32(b,o+80),a2=F32(b,o+84),a3=F32(b,o+88),a4=F32(b,o+92),a5=F32(b,o+96),a6=F32(b,o+100),a7=F32(b,o+104),a8=F32(b,o+108);
-                        // Column-vector matrix: row0=[axis0.x,axis1.x,axis2.x,ox], etc.
+                        // MD3 tag axis rows are basis vectors (row-vector p*axis; Q3/QL semantics):
+                        // row0=local X dir, row1=local Y dir, row2=local Z dir. Convert to column-vector matrix (transpose) for QlXform.
                         fdict[tn]=new float[]{a0,a3,a6,ox, a1,a4,a7,oy, a2,a5,a8,oz, 0,0,0,1};
                         if(f==0){
                             var org=new float[]{ ox, oy, oz };
@@ -3065,6 +3067,7 @@ uniform float uIsHair;
 uniform float uOpacity;
 uniform float uDarkOrb;
 uniform float uTime;
+uniform float uLightMul;
 uniform vec3 uOrbCenter;
 varying vec3 vPosEye;
 varying vec3 vObjPos;
@@ -3165,7 +3168,7 @@ void main(){
         col += albedo * rim * 0.16;
     }
     float outA = (uUseAlbedoAlpha > 0.5) ? alb.a : 1.0;
-    gl_FragColor = vec4(col, outA * uOpacity);
+    gl_FragColor = vec4(col * uLightMul, outA * uOpacity);
 }";
     const string FxVertexShader = @"#version 120
 varying vec2 vUv;
@@ -3301,7 +3304,7 @@ void main(){
             uLightDir=fGetUniformLocation(shaderProg,"uLightDir");
             uFillDir=fGetUniformLocation(shaderProg,"uFillDir");
             uTint=fGetUniformLocation(shaderProg,"uTint"); uEmissiveTint=fGetUniformLocation(shaderProg,"uEmissiveTint");
-            uOpacity=fGetUniformLocation(shaderProg,"uOpacity"); uUseAlbedoAlpha=fGetUniformLocation(shaderProg,"uUseAlbedoAlpha"); uAlphaTest=fGetUniformLocation(shaderProg,"uAlphaTest"); uTime=fGetUniformLocation(shaderProg,"uTime"); uIsHair=fGetUniformLocation(shaderProg,"uIsHair"); uHairAmp=fGetUniformLocation(shaderProg,"uHairAmp");
+            uOpacity=fGetUniformLocation(shaderProg,"uOpacity"); uUseAlbedoAlpha=fGetUniformLocation(shaderProg,"uUseAlbedoAlpha"); uAlphaTest=fGetUniformLocation(shaderProg,"uAlphaTest"); uTime=fGetUniformLocation(shaderProg,"uTime"); uIsHair=fGetUniformLocation(shaderProg,"uIsHair"); uHairAmp=fGetUniformLocation(shaderProg,"uHairAmp"); uLightMul=fGetUniformLocation(shaderProg,"uLightMul");
             uColorMask=fGetUniformLocation(shaderProg,"uColorMask"); uUseColorMask=fGetUniformLocation(shaderProg,"uUseColorMask");
             uColorA=fGetUniformLocation(shaderProg,"uColorA"); uColorB=fGetUniformLocation(shaderProg,"uColorB");
             uDarkOrb=fGetUniformLocation(shaderProg,"uDarkOrb");
@@ -5341,6 +5344,7 @@ void main(){
                 fUniform1f(uUseAlbedoAlpha, 0.0f);
             }
             fUniform1f(uOpacity, op);
+            fUniform1f(uLightMul, (qlPlayer!=null || (model!=null && model.Rig!=null)) ? 1.50f : 1.0f);
             fUniform1f(uAlphaTest, s.IsHair ? 0.30f : 0.0f);
             fUniform1f(uIsHair, s.IsHair ? 1.0f : 0.0f);
             fUniform1f(uHairAmp, s.IsHair ? 0.022f : 0.0f);
